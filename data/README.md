@@ -17,8 +17,8 @@ dating and relationship subreddits listed in [`subreddits.txt`](subreddits.txt).
 ### Build it
 
 ```bash
-pip install -r requirements.txt
-python scripts/fetch_webis_tldr.py
+uv sync
+uv run python scripts/fetch_webis_tldr.py
 ```
 
 This downloads the zip to `data/raw/`, checks its md5, and writes:
@@ -32,9 +32,9 @@ This downloads the zip to `data/raw/`, checks its md5, and writes:
 Other options:
 
 ```bash
-python scripts/fetch_webis_tldr.py --zip ~/Downloads/corpus-webis-tldr-17.zip  # use a zip you already have
-python scripts/fetch_webis_tldr.py --list-subreddits   # count every subreddit, to tune subreddits.txt
-python scripts/fetch_webis_tldr.py --limit 200000      # read only the first lines, for a quick test
+uv run python scripts/fetch_webis_tldr.py --zip ~/Downloads/corpus-webis-tldr-17.zip  # use a zip you already have
+uv run python scripts/fetch_webis_tldr.py --list-subreddits   # count every subreddit, to tune subreddits.txt
+uv run python scripts/fetch_webis_tldr.py --limit 200000      # read only the first lines, for a quick test
 ```
 
 ### Fields kept

@@ -1,0 +1,27 @@
+[project]
+name = "relationship-explorer"
+version = "0.1.0"
+description = "What people say about dating and relationships, next to what studies show they do."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.20.0",
+    "duckdb>=2.0.1",
+    "langfuse>=5.3.0",
+    "pyarrow>=26.0.1",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.5,<0.10"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
