@@ -3,8 +3,8 @@
 ## Setup
 
 ```bash
-pip install -r requirements.txt
-python scripts/fetch_webis_tldr.py
+uv sync
+uv run python scripts/fetch_webis_tldr.py
 ```
 
 The second command downloads the Webis-TLDR-17 Reddit corpus (a 3.1 GB zip from
