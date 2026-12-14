@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets
+.env
+
+# Data: downloaded and generated files stay local (see data/README.md)
+data/raw/
+data/processed/

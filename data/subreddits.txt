@@ -1,0 +1,26 @@
+# Subreddits kept by scripts/fetch_webis_tldr.py (one per line, case-insensitive).
+# Lines starting with # are ignored. Run the script with --list-subreddits to see
+# which of these actually appear in Webis-TLDR-17 and to find others worth adding.
+
+# Core relationship and dating advice
+relationships
+relationship_advice
+dating_advice
+dating
+datingoverthirty
+askwomenadvice
+
+# Dating apps
+Tinder
+OkCupid
+Bumble
+hingeapp
+
+# Single life, breakups, long distance, marriage
+ForeverAlone
+BreakUps
+LongDistance
+Marriage
+
+# Personal ads: people stating what they want in a partner
+r4r
