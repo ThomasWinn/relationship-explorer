@@ -31,11 +31,15 @@ TRANSCRIPTS_DIR = PRIVATE_DIR / "transcripts"
 PRIVATE_DB_PATH = PRIVATE_DIR / "transcripts.duckdb"
 
 # Reddit posts: title, the post text, and the author's own TL;DR, as one text.
+# Only submissions (t3_ ids) get a link; a comment's needs its thread id, which Webis lacks.
 WEBIS_INSERT = """
 INSERT INTO posts
-SELECT 'reddit:' || id, 'reddit', NULL, subreddit, NULL, text, NULL, ?::TIMESTAMPTZ
+SELECT 'reddit:' || id, 'reddit', NULL, subreddit, url, text, NULL, ?::TIMESTAMPTZ
 FROM (
     SELECT id, subreddit,
+           CASE WHEN starts_with(id, 't3_')
+                THEN 'https://www.reddit.com/r/' || subreddit || '/comments/' || substr(id, 4) || '/'
+           END AS url,
            trim(concat_ws(chr(10) || chr(10), title, content, 'TL;DR: ' || summary)) AS text
     FROM read_parquet(?)
     QUALIFY row_number() OVER (PARTITION BY id) = 1

@@ -59,7 +59,7 @@ uv run python scripts/fetch_webis_tldr.py --limit 200000      # read only the fi
 
 | Field | Notes |
 | --- | --- |
-| `id` | Reddit id |
+| `id` | Reddit id: `t3_` plus the post id for submissions, a bare comment id otherwise |
 | `subreddit`, `subreddit_id` | where it was posted |
 | `is_submission` | true when the post has a title; comments have none |
 | `title` | post title, empty for comments |

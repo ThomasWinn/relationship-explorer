@@ -41,6 +41,7 @@ Each record says what was chosen, what was rejected, and the number or fact that
 
 - **Chose:** YouTube comments, Bluesky posts and Reddit posts share one `posts` table (post_id, platform, thread_id, channel, url, text, posted_at, fetched_at). Video titles and descriptions go in `videos`, joined on `thread_id`.
 - **Rejected:** a table per platform. Counts across platforms would need a union in every query.
+- **Reddit gaps:** the corpus has no dates or thread ids. Submissions link to `reddit.com/r/<subreddit>/comments/<id>/`, but 27,115 of the 441,148 Reddit posts (6%) carry comment ids, and a comment's link needs its thread id, so those have no `url`. Week 3 can't link a quote from them to its source.
 
 ### Transcripts live in a separate private database (Dec 15, 2026)
 

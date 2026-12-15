@@ -57,11 +57,11 @@ def make_raw(tmp_path):
 def make_webis(tmp_path):
     path = tmp_path / "webis_dating.parquet"
     pq.write_table(pa.Table.from_pylist([
-        {"id": "r1", "subreddit": "dating_advice", "is_submission": True, "title": "Too picky?",
+        {"id": "t3_abc12", "subreddit": "dating_advice", "is_submission": True, "title": "Too picky?",
          "content": "I only date tall men.", "summary": "Am I too picky"},
-        {"id": "r2", "subreddit": "relationships", "is_submission": False, "title": None,
+        {"id": "c0r2xyz", "subreddit": "relationships", "is_submission": False, "title": None,
          "content": "Talk to her.", "summary": None},
-        {"id": "r2", "subreddit": "relationships", "is_submission": False, "title": None,
+        {"id": "c0r2xyz", "subreddit": "relationships", "is_submission": False, "title": None,
          "content": "Talk to her.", "summary": None},
     ]), path)
     return path
@@ -102,11 +102,13 @@ def test_loads_webis_when_present(tmp_path):
     run(tmp_path, webis_path=make_webis(tmp_path))
     con = duckdb.connect(str(tmp_path / "explorer.duckdb"))
     rows = con.execute(
-        "SELECT post_id, channel, text FROM posts WHERE platform = 'reddit' ORDER BY post_id"
+        "SELECT post_id, channel, url, text FROM posts WHERE platform = 'reddit' ORDER BY post_id"
     ).fetchall()
+    # Only submissions (t3_ ids) get a link: a comment's link needs its thread id, which Webis lacks.
     assert rows == [
-        ("reddit:r1", "dating_advice", "Too picky?\n\nI only date tall men.\n\nTL;DR: Am I too picky"),
-        ("reddit:r2", "relationships", "Talk to her."),
+        ("reddit:c0r2xyz", "relationships", None, "Talk to her."),
+        ("reddit:t3_abc12", "dating_advice", "https://www.reddit.com/r/dating_advice/comments/abc12/",
+         "Too picky?\n\nI only date tall men.\n\nTL;DR: Am I too picky"),
     ]
 
 
