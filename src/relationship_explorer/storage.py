@@ -1,5 +1,6 @@
 """Where data lives on disk, and the small file helpers the collectors share."""
 
+import csv
 import json
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
@@ -20,6 +21,12 @@ def read_list(path: Path) -> list[str]:
         if line:
             items.append(line)
     return items
+
+
+def kept_videos(path: Path = DATA_DIR / "videos.csv") -> list[dict]:
+    """Rows of the video shortlist with anything in the keep column."""
+    with path.open(newline="") as f:
+        return [row for row in csv.DictReader(f) if row["keep"].strip()]
 
 
 def now_utc() -> str:
