@@ -55,6 +55,13 @@ class Video(BaseModel):
     fetched_at: datetime
 
 
+class Role(StrEnum):
+    """Who is speaking in a video transcript segment."""
+
+    CREATOR = "creator"  # the channel's own host
+    CLIP = "clip"  # anyone else: a person in a clip being reacted to, a street interviewee, a guest
+
+
 class Topic(StrEnum):
     HEIGHT = "height"
     AGE = "age"

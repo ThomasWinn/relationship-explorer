@@ -3,8 +3,9 @@
 
 Search results lean hard toward recent weeks, so each keyword is searched once
 per half-year from July 2023 (when Bluesky started growing) to today, taking
---per-window top posts from each. Posts Bluesky's moderation labels as adult
-or graphic are dropped.
+--per-window top posts from each. Dropped before saving: posts Bluesky's
+moderation labels as adult or graphic, and posts by authors who asked Bluesky
+to hide their posts from logged-out viewers (the app would show them publicly).
 
 Writes data/raw/bluesky/<keyword>.jsonl, one file per keyword. A keyword whose
 file exists is skipped, so a rerun picks up where it stopped. Only the
@@ -26,7 +27,13 @@ from datetime import date, timedelta
 
 from dotenv import load_dotenv
 
-from relationship_explorer.bluesky import Bluesky, half_years, is_adult, strip_author
+from relationship_explorer.bluesky import (
+    Bluesky,
+    half_years,
+    is_adult,
+    signed_in_only,
+    strip_author,
+)
 from relationship_explorer.storage import (
     DATA_DIR,
     RAW_DIR,
@@ -48,7 +55,7 @@ def main() -> None:
     windows = half_years(date(2023, 7, 1), date.today() + timedelta(days=1))
 
     seen: set[str] = set()
-    dropped = 0
+    adult = hidden = 0
     for keyword in read_list(DATA_DIR / "keywords.txt"):
         out = OUT_DIR / f"{re.sub(r'[^a-z0-9]+', '-', keyword.lower()).strip('-')}.jsonl"
         if out.exists():
@@ -57,14 +64,16 @@ def main() -> None:
         posts = []
         for since, until in windows:
             found = list(bsky.search(keyword, args.per_window, since=since.isoformat(), until=until.isoformat()))
-            dropped += sum(map(is_adult, found))
-            posts += [post for post in found if not is_adult(post)]
+            adult += sum(map(is_adult, found))
+            hidden += sum(map(signed_in_only, found))
+            posts += [post for post in found if not (is_adult(post) or signed_in_only(post))]
         new = sum(post["uri"] not in seen for post in posts)
         seen.update(post["uri"] for post in posts)
         write_jsonl(out, ({"fetched_at": now_utc(), "query": keyword, "data": strip_author(p)} for p in posts))
         print(f"{keyword:24} {len(posts):4} posts ({new} not seen under an earlier keyword)")
 
-    print(f"\n{len(seen)} unique posts this run; {dropped} adult-labeled posts dropped.")
+    print(f"\n{len(seen)} unique posts this run. Dropped: {adult} labeled adult, "
+          f"{hidden} from authors who hide their posts from logged-out viewers.")
 
 
 if __name__ == "__main__":

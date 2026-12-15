@@ -13,8 +13,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from relationship_explorer.schema import Role
 from relationship_explorer.storage import REPO_ROOT
-from relationship_explorer.transcripts import Role, parse_time
+from relationship_explorer.transcripts import parse_time
 
 LABELS_PATH = REPO_ROOT / "evals" / "clip_vs_creator" / "labels.csv"
 

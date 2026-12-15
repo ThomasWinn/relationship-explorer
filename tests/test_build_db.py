@@ -1,0 +1,136 @@
+import json
+
+import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from relationship_explorer.build import build
+from relationship_explorer.db import create_tables, insert_preference
+from relationship_explorer.schema import Preference
+
+FETCHED = "2026-12-15T09:00:00+00:00"
+DID = "did:plc:abc"
+
+
+def write(path, records):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+
+
+def video(video_id):
+    return {
+        "fetched_at": FETCHED, "kind": "reaction",
+        "data": {
+            "id": video_id,
+            "snippet": {"publishedAt": "2025-01-01T00:00:00Z", "channelTitle": "Hec Speaks",
+                        "title": "A video", "description": ""},
+            "contentDetails": {"duration": "PT10M"},
+        },
+    }
+
+
+def comment(comment_id, video_id, text="Height is overrated."):
+    return {"fetched_at": FETCHED, "data": {"id": comment_id, "snippet": {"topLevelComment": {
+        "id": comment_id,
+        "snippet": {"videoId": video_id, "textDisplay": text, "publishedAt": "2025-02-01T00:00:00Z"},
+    }}}}
+
+
+def bsky(rkey, text="Dating apps are a chore."):
+    uri = f"at://{DID}/app.bsky.feed.post/{rkey}"
+    return {"fetched_at": FETCHED, "query": "dating", "data": {
+        "uri": uri, "author": {"did": DID},
+        "record": {"text": text, "createdAt": "2025-03-01T00:00:00.000Z"},
+    }}
+
+
+def make_raw(tmp_path):
+    raw = tmp_path / "raw"
+    write(raw / "youtube" / "videos.jsonl", [video("v1")])
+    write(raw / "youtube" / "comments" / "v1.jsonl", [comment("c1", "v1"), comment("c2", "v1", text=" ")])
+    # The same post found under two keywords is stored once.
+    write(raw / "bluesky" / "dating.jsonl", [bsky("a"), bsky("b")])
+    write(raw / "bluesky" / "first-date.jsonl", [bsky("b")])
+    return raw
+
+
+def make_webis(tmp_path):
+    path = tmp_path / "webis_dating.parquet"
+    pq.write_table(pa.Table.from_pylist([
+        {"id": "r1", "subreddit": "dating_advice", "is_submission": True, "title": "Too picky?",
+         "content": "I only date tall men.", "summary": "Am I too picky"},
+        {"id": "r2", "subreddit": "relationships", "is_submission": False, "title": None,
+         "content": "Talk to her.", "summary": None},
+        {"id": "r2", "subreddit": "relationships", "is_submission": False, "title": None,
+         "content": "Talk to her.", "summary": None},
+    ]), path)
+    return path
+
+
+def make_transcript(tmp_path):
+    path = tmp_path / "private" / "transcripts" / "gemini-4-hydrogen" / "v1.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"video_id": "v1", "model": "gemini-4-hydrogen", "segments": [
+        {"start_s": 0, "end_s": 30, "role": "creator", "speaker": "host", "text": "Welcome back."},
+        {"start_s": 30, "end_s": 45, "role": "clip", "speaker": "woman", "text": "He has to be six foot."},
+    ]}))
+    return path.parent.parent
+
+
+def run(tmp_path, **overrides):
+    paths = {
+        "raw_dir": make_raw(tmp_path),
+        "db_path": tmp_path / "explorer.duckdb",
+        "webis_path": tmp_path / "missing.parquet",
+        "transcripts_dir": tmp_path / "private" / "transcripts",
+        "private_db_path": tmp_path / "private" / "transcripts.duckdb",
+    }
+    return build(**{**paths, **overrides})
+
+
+def test_builds_posts_and_videos(tmp_path):
+    counts = run(tmp_path)
+    con = duckdb.connect(str(tmp_path / "explorer.duckdb"))
+    assert con.execute("SELECT count(*) FROM videos").fetchone() == (1,)
+    rows = dict(con.execute("SELECT platform, count(*) FROM posts GROUP BY platform").fetchall())
+    assert rows == {"youtube": 1, "bluesky": 2}  # empty comment dropped, duplicate post stored once
+    assert con.execute("SELECT channel FROM posts WHERE platform = 'youtube'").fetchone() == ("Hec Speaks",)
+    assert counts["skipped"] == 1
+
+
+def test_loads_webis_when_present(tmp_path):
+    run(tmp_path, webis_path=make_webis(tmp_path))
+    con = duckdb.connect(str(tmp_path / "explorer.duckdb"))
+    rows = con.execute(
+        "SELECT post_id, channel, text FROM posts WHERE platform = 'reddit' ORDER BY post_id"
+    ).fetchall()
+    assert rows == [
+        ("reddit:r1", "dating_advice", "Too picky?\n\nI only date tall men.\n\nTL;DR: Am I too picky"),
+        ("reddit:r2", "relationships", "Talk to her."),
+    ]
+
+
+def test_rebuild_keeps_preferences(tmp_path):
+    db_path = tmp_path / "explorer.duckdb"
+    con = duckdb.connect(str(db_path))
+    create_tables(con)
+    insert_preference(con, Preference(topic="height", stance="wants", quote="tall", source_url="https://x.com/1"))
+    con.close()
+    run(tmp_path)
+    run(tmp_path)
+    con = duckdb.connect(str(db_path))
+    assert con.execute("SELECT count(*) FROM preferences").fetchone() == (1,)
+    assert con.execute("SELECT count(*) FROM posts").fetchone() == (3,)
+
+
+def test_transcripts_go_to_the_private_db_only(tmp_path):
+    make_transcript(tmp_path)
+    counts = run(tmp_path)
+    assert counts["transcript_segments"] == 2
+    private = duckdb.connect(str(tmp_path / "private" / "transcripts.duckdb"))
+    assert private.execute("SELECT model, role, start_s FROM transcript_segments ORDER BY seg").fetchall() == [
+        ("gemini-4-hydrogen", "creator", 0), ("gemini-4-hydrogen", "clip", 30),
+    ]
+    public = duckdb.connect(str(tmp_path / "explorer.duckdb"))
+    tables = {row[0] for row in public.execute("SHOW TABLES").fetchall()}
+    assert "transcript_segments" not in tables

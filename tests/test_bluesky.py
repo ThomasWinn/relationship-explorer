@@ -7,6 +7,7 @@ from relationship_explorer.bluesky import (
     half_years,
     is_adult,
     post_url,
+    signed_in_only,
     strip_author,
     to_post,
 )
@@ -65,6 +66,12 @@ def test_is_adult_reads_moderation_labels():
     assert is_adult({**POST, "labels": [{"val": "porn"}]})
     assert not is_adult({**POST, "labels": []})
     assert not is_adult(POST)
+
+
+def test_signed_in_only_authors_are_detected():
+    hidden = {**POST, "author": {**POST["author"], "labels": [{"val": "!no-unauthenticated"}]}}
+    assert signed_in_only(hidden)
+    assert not signed_in_only(POST)
 
 
 def test_half_years():

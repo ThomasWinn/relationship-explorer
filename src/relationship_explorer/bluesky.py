@@ -68,6 +68,11 @@ def is_adult(post: dict) -> bool:
     return any(label.get("val") in ADULT_LABELS for label in post.get("labels", []))
 
 
+def signed_in_only(post: dict) -> bool:
+    """True when the author asked Bluesky to hide their posts from logged-out viewers."""
+    return any(label.get("val") == "!no-unauthenticated" for label in post["author"].get("labels", []))
+
+
 def half_years(start: date, end: date) -> list[tuple[date, date]]:
     """[start, end) cut at each Jan 1 and Jul 1, so a search can spread across time."""
     windows, lo = [], start

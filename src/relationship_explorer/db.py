@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from relationship_explorer.schema import (
     Platform,
     Preference,
+    Role,
     Stance,
     Strength,
     Topic,
@@ -57,6 +58,21 @@ CREATE TABLE IF NOT EXISTS videos (
     duration_s   INTEGER NOT NULL,
     url          VARCHAR NOT NULL,
     fetched_at   TIMESTAMPTZ NOT NULL
+)
+"""
+
+# Lives in data/private/transcripts.duckdb, never in the explorer DB the app ships.
+TRANSCRIPT_SEGMENTS_DDL = f"""
+CREATE TABLE IF NOT EXISTS transcript_segments (
+    video_id VARCHAR NOT NULL,
+    model    VARCHAR NOT NULL,
+    seg      INTEGER NOT NULL,
+    start_s  INTEGER NOT NULL,
+    end_s    INTEGER NOT NULL,
+    role     VARCHAR NOT NULL {_one_of("role", Role)},
+    speaker  VARCHAR NOT NULL,
+    text     VARCHAR NOT NULL,
+    PRIMARY KEY (video_id, model, seg)
 )
 """
 

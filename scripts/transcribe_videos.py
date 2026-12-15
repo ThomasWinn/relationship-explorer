@@ -71,6 +71,10 @@ def main() -> None:
                 segments = to_segments(raw, duration_s)
             except errors.ClientError as err:
                 generation.update(level="ERROR", status_message=str(err)[:500])
+                if err.code == 402:
+                    print("Stopping: the Gemini key's project is on prepaid billing and its credits are used up. "
+                          "Top up in AI Studio, or use a key from a project without billing (free tier).")
+                    break
                 if err.code == 429:
                     print(f"Rate limit or daily quota hit at {video_id}: {err}")
                     break

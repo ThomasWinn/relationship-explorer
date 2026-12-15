@@ -6,19 +6,15 @@ reply is checked against the schema here before anything is saved.
 """
 
 import re
-from enum import StrEnum
 
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
+from relationship_explorer.schema import Role
+
 # Allowed slack, in seconds, for a segment time past the video's listed length.
 END_SLACK_S = 10
-
-
-class Role(StrEnum):
-    CREATOR = "creator"  # the channel's own host
-    CLIP = "clip"  # anyone else: a person in a clip being reacted to, a street interviewee, a guest
 
 
 class GeminiSegment(BaseModel):
