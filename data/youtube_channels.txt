@@ -1,0 +1,6 @@
+# Reaction channels pulled by scripts/shortlist_videos.py (one @handle per line).
+# Lines starting with # are ignored. Their videos are tagged kind=reaction.
+
+@alexandergrace5350   # Alexander Grace (437k subs). Smaller second channel: @alexandergracereacts
+@dariusm4             # Darius M (680k subs). Not @dariusm, which is someone else
+@hecspeaks            # Hec Speaks (160k subs)
