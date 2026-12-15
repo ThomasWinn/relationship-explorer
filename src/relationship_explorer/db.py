@@ -1,10 +1,19 @@
-"""DuckDB table for preferences, matching schema.Preference."""
+"""DuckDB tables matching the models in schema.py."""
 
+from collections.abc import Iterable
 from enum import StrEnum
 
 import duckdb
+from pydantic import BaseModel
 
-from relationship_explorer.schema import Preference, Stance, Strength, Topic
+from relationship_explorer.schema import (
+    Platform,
+    Preference,
+    Stance,
+    Strength,
+    Topic,
+    VideoKind,
+)
 
 
 def _one_of(column: str, enum: type[StrEnum]) -> str:
@@ -24,11 +33,40 @@ CREATE TABLE IF NOT EXISTS preferences (
 )
 """
 
+POSTS_DDL = f"""
+CREATE TABLE IF NOT EXISTS posts (
+    post_id    VARCHAR PRIMARY KEY,
+    platform   VARCHAR NOT NULL {_one_of("platform", Platform)},
+    thread_id  VARCHAR,
+    channel    VARCHAR,
+    url        VARCHAR,
+    text       VARCHAR NOT NULL,
+    posted_at  TIMESTAMPTZ,
+    fetched_at TIMESTAMPTZ NOT NULL
+)
+"""
+
+VIDEOS_DDL = f"""
+CREATE TABLE IF NOT EXISTS videos (
+    video_id     VARCHAR PRIMARY KEY,
+    channel      VARCHAR NOT NULL,
+    kind         VARCHAR NOT NULL {_one_of("kind", VideoKind)},
+    title        VARCHAR NOT NULL,
+    description  VARCHAR NOT NULL,
+    published_at TIMESTAMPTZ NOT NULL,
+    duration_s   INTEGER NOT NULL,
+    url          VARCHAR NOT NULL,
+    fetched_at   TIMESTAMPTZ NOT NULL
+)
+"""
+
 COLUMNS = list(Preference.model_fields)
 
 
 def create_tables(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(PREFERENCES_DDL)
+    con.execute(POSTS_DDL)
+    con.execute(VIDEOS_DDL)
 
 
 def insert_preference(con: duckdb.DuckDBPyConnection, pref: Preference) -> None:
@@ -38,3 +76,17 @@ def insert_preference(con: duckdb.DuckDBPyConnection, pref: Preference) -> None:
         f"INSERT INTO preferences ({', '.join(COLUMNS)}) VALUES ({placeholders})",
         [row[c] for c in COLUMNS],
     )
+
+
+def insert_rows(con: duckdb.DuckDBPyConnection, table: str, rows: Iterable[BaseModel]) -> int:
+    """Insert validated models into a table whose columns match the model's fields."""
+    rows = [r.model_dump(mode="json") for r in rows]
+    if not rows:
+        return 0
+    columns = list(rows[0])
+    placeholders = ", ".join("?" for _ in columns)
+    con.executemany(
+        f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})",
+        [[r[c] for c in columns] for r in rows],
+    )
+    return len(rows)

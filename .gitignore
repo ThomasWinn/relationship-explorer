@@ -10,3 +10,4 @@ venv/
 # Data: downloaded and generated files stay local (see data/README.md)
 data/raw/
 data/processed/
+data/private/
