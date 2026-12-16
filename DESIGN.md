@@ -48,12 +48,13 @@ Each record says what was chosen, what was rejected, and the number or fact that
 - **Chose:** sample the Arctic Shift archive from January 2017: the first 100 posts after the 1st and after the 15th of each month, in the 8 subreddits of `data/arctic_subreddits.txt`. Only the id, subreddit, title, text, date, NSFW flag, score and comment count are requested, never the author. Removed, deleted, NSFW and moderator posts are dropped before saving.
 - **Why:** Webis stops in 2016, before Hinge's relaunch and Bumble's growth, and with every other source from 2023 on, any difference between Reddit and YouTube was also a difference of a decade.
 - **Rejected:** Reddit's own API (new apps have needed Reddit's approval since November 2025, and outside reports say new requests closed on October 31, 2026), and reading Reddit through Claude in Chrome (the extension refuses reddit.com, and Reddit's terms bar automated collection).
+- **Result:** 82,754 posts from January 2017 to November 2026, between 6,206 (2022) and 10,259 (2024) a year, after removed posts and repeats were dropped. Webis still supplies 439,642, so a count pooled over all Reddit posts is mostly 2006 to 2016.
 - **Caveat:** the archive keeps posts their authors deleted later, and there's no way to tell which. Moderators remove many posts before anyone reads them: 91 of 100 posts on one day in r/dating had no text left.
 
 ### Repeated Reddit text is kept once (Dec 16, 2026)
 
 - **Chose:** when the same Reddit text appears under two ids, the build keeps the earliest copy (Webis rows have no date, so they win).
-- **Why:** 1,506 Webis posts were word-for-word copies of another, mostly the same person posting a story to both r/relationships and r/relationship_advice; the largest group, 75 copies, looks like a moderator's form reply. Counted as they were, one person's post would count twice.
+- **Why:** 1,506 Webis posts (3,477 once Arctic Shift was added) were word-for-word copies of another, mostly the same person posting a story to both r/relationships and r/relationship_advice; the largest group, 75 copies, looks like a moderator's form reply. Counted as they were, one person's post would count twice.
 - **Rejected:** the same rule for YouTube and Bluesky, where short identical comments ("Facts") usually come from different people.
 
 ### Transcripts live in a separate private database (Dec 15, 2026)
