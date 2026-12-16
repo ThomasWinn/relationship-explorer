@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clip vs creator labeler</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 24px; color: #1f2328; display: grid; grid-template-columns: 720px 1fr; gap: 32px; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  select { font: inherit; padding: 4px; width: 100%; margin-bottom: 12px; }
+  #status { display: flex; gap: 24px; align-items: baseline; margin: 12px 0; font-size: 18px; }
+  #role { font-weight: 600; padding: 2px 10px; border-radius: 4px; }
+  .creator { background: #dbeafe; } .clip { background: #fde68a; } .gap { background: #e5e7eb; }
+  kbd { border: 1px solid #c8ccd1; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 13px ui-monospace, monospace; }
+  table { border-collapse: collapse; } td { padding: 2px 10px 2px 0; vertical-align: top; }
+  #marks button { border: none; background: none; cursor: pointer; color: #6b7280; }
+  #marks .t { cursor: pointer; text-decoration: underline; font-variant-numeric: tabular-nums; }
+  textarea { width: 100%; height: 340px; font: 12px ui-monospace, monospace; }
+  .note { color: #57606a; font-size: 13px; }
+</style>
+</head>
+<body>
+<div>
+  <h1>Clip vs creator: label the first 10 minutes</h1>
+  <select id="video"></select>
+  <div id="player"></div>
+  <div id="status"><span id="now">00:00</span><span>now: <span id="role">nothing marked</span></span><span id="watched" class="note"></span></div>
+  <table>
+    <tr><td><kbd>c</kbd></td><td>the host (creator) starts talking</td></tr>
+    <tr><td><kbd>x</kbd></td><td>anyone else (clip) starts talking</td></tr>
+    <tr><td><kbd>g</kbd></td><td>no speech starts: music, silence, a title card</td></tr>
+    <tr><td><kbd>z</kbd></td><td>undo the last mark before the playhead</td></tr>
+    <tr><td><kbd>space</kbd></td><td>play or pause</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>back or forward 5 seconds (with <kbd>shift</kbd>, 1 second)</td></tr>
+  </table>
+  <p class="note">
+    The host talking over a clip that keeps playing is <b>creator</b>. An interviewer inside someone else's clip is <b>clip</b>.
+    Ignore interjections under about 2 seconds. The video pauses itself at 10:00.
+    Don't open Gemini's transcript while you label.
+  </p>
+</div>
+<div>
+  <h1>Marks for this video</h1>
+  <table id="marks"></table>
+  <h1 style="margin-top:24px">labels.csv</h1>
+  <p class="note">Rows end where the next mark starts, or where you stopped watching (at most 10:00). Marks are saved in this browser, so a reload loses nothing.
+    When you're done, copy this and replace the whole contents of <code>evals/clip_vs_creator/labels.csv</code>.</p>
+  <textarea id="csv" readonly></textarea>
+  <p><button id="copy">Copy labels.csv</button> <span id="copied" class="note"></span></p>
+</div>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+const VIDEOS = [
+  ["tz2mIxbFqX4", "Alexander Grace: This Is A Danger To All Men"],
+  ["Cm6u4nGg2Ag", "Alexander Grace: The Experiment That Finally Exposed Female Nature"],
+  ["_H86Qq-SIyk", "Alexander Grace: This Is The Real Reason These Women Are Paranoid"],
+  ["qz009QbSpoQ", "Alexander Grace: No Man Is Safe From This Anymore"],
+  ["in-ZGzkqEwk", "Darius M: Woman ADMITS Men Were RIGHT About Walking Away"],
+  ["jFA8oTUTzlI", "Darius M: Women Over 30 Hitting The WALL Hard"],
+  ["dBXdq5XXQms", "Darius M: \"I'm DONE Dating Women!\""],
+  ["JrvqLErO_uU", "Darius M: Female Loneliness Is EXPLODING"],
+  ["C2qHOEmjPWw", "Hec Speaks: She Says If a Man Makes You Pay for ANYTHING"],
+  ["-31w92On5YE", "Hec Speaks: why you should never go 50-50"],
+];
+const LIMIT = 600;                       // label 00:00 to 10:00 only
+const KEY = "clip-vs-creator-labels";    // {videoId: {marks: [{t, role}], reached}}
+const ROLE_KEYS = { c: "creator", x: "clip", g: "gap" };
+
+const store = JSON.parse(localStorage.getItem(KEY) || "{}");
+const save = () => localStorage.setItem(KEY, JSON.stringify(store));
+const $ = (id) => document.getElementById(id);
+let player, current = VIDEOS[0][0];
+
+const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+const entry = (id) => (store[id] ??= { marks: [], reached: 0 });
+
+// Marks become rows: same-role marks merge, a row ends at the next mark or where watching stopped.
+function rows(id) {
+  const { marks, reached } = entry(id);
+  const stop = Math.min(LIMIT, Math.floor(reached));
+  const merged = [];
+  for (const m of [...marks].sort((a, b) => a.t - b.t)) {
+    if (merged.length && merged.at(-1).role === m.role) continue;
+    merged.push(m);
+  }
+  return merged.flatMap((m, i) => {
+    const end = Math.min(i + 1 < merged.length ? merged[i + 1].t : stop, stop);
+    return m.role !== "gap" && end > m.t ? [[id, mmss(m.t), mmss(end), m.role]] : [];
+  });
+}
+
+function render() {
+  const { marks, reached } = entry(current);
+  $("marks").innerHTML = [...marks].sort((a, b) => a.t - b.t).map((m) =>
+    `<tr><td class="t" data-t="${m.t}">${mmss(m.t)}</td><td><span class="${m.role}">${m.role}</span></td>` +
+    `<td><button data-del="${m.t}" title="delete">×</button></td></tr>`).join("") || "<tr><td class='note'>none yet</td></tr>";
+  $("watched").textContent = `watched to ${mmss(Math.min(LIMIT, Math.floor(reached)))}`;
+  const lines = VIDEOS.flatMap(([id]) => rows(id)).map((r) => r.join(","));
+  $("csv").value = ["video_id,start,end,role", ...lines].join("\n") + "\n";
+  for (const opt of $("video").options) {
+    const n = entry(opt.value).marks.length;
+    opt.textContent = `${VIDEOS.find((v) => v[0] === opt.value)[1]}${n ? `  (${n} marks)` : ""}`;
+  }
+}
+
+function mark(role) {
+  const t = Math.round(player.getCurrentTime());
+  if (t >= LIMIT) return;
+  const e = entry(current);
+  e.marks = e.marks.filter((m) => m.t !== t).concat({ t, role });
+  e.reached = Math.max(e.reached, t);
+  save(); render();
+}
+
+function undo() {
+  const t = player.getCurrentTime();
+  const e = entry(current);
+  const before = e.marks.filter((m) => m.t <= t + 0.5).sort((a, b) => b.t - a.t)[0];
+  if (before) { e.marks = e.marks.filter((m) => m !== before); save(); render(); }
+}
+
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player("player", {
+    width: 720, height: 405, videoId: current,
+    playerVars: { disablekb: 1, rel: 0 },
+  });
+}
+
+setInterval(() => {
+  if (!player?.getCurrentTime) return;
+  const t = player.getCurrentTime();
+  $("now").textContent = mmss(Math.floor(t));
+  if (player.getPlayerState() === YT.PlayerState.PLAYING) {
+    const e = entry(current);
+    if (t > e.reached) {
+      const newSecond = Math.floor(t) > Math.floor(e.reached);
+      e.reached = Math.min(t, LIMIT); save();
+      if (newSecond) render();           // the last row grows as you watch
+    }
+    if (t >= LIMIT) { player.pauseVideo(); player.seekTo(LIMIT, true); }
+  }
+  const last = entry(current).marks.filter((m) => m.t <= t).sort((a, b) => b.t - a.t)[0];
+  $("role").textContent = last ? last.role : "nothing marked";
+  $("role").className = last ? last.role : "";
+  $("watched").textContent = `watched to ${mmss(Math.min(LIMIT, Math.floor(entry(current).reached)))}`;
+}, 200);
+
+document.addEventListener("keydown", (ev) => {
+  if (!player?.getCurrentTime || ev.metaKey || ev.ctrlKey || ev.target.tagName === "SELECT") return;
+  const k = ev.key.toLowerCase();
+  if (ROLE_KEYS[k]) mark(ROLE_KEYS[k]);
+  else if (k === "z") undo();
+  else if (k === " ") player.getPlayerState() === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
+  else if (k === "arrowleft" || k === "arrowright") {
+    const step = (ev.shiftKey ? 1 : 5) * (k === "arrowleft" ? -1 : 1);
+    player.seekTo(Math.max(0, player.getCurrentTime() + step), true);
+  } else return;
+  ev.preventDefault();
+});
+
+// Clicking the video moves keyboard focus into YouTube's frame; hand it back so the keys keep working.
+window.addEventListener("blur", () => setTimeout(() => {
+  if (document.activeElement?.tagName === "IFRAME") document.activeElement.blur();
+}, 0));
+
+$("marks").addEventListener("click", (ev) => {
+  const { t, del } = ev.target.dataset;
+  if (t) player.seekTo(Number(t), true);
+  if (del) { const e = entry(current); e.marks = e.marks.filter((m) => m.t !== Number(del)); save(); render(); }
+});
+
+$("video").innerHTML = VIDEOS.map(([id]) => `<option value="${id}"></option>`).join("");
+$("video").addEventListener("change", (ev) => {
+  current = ev.target.value;
+  player.cueVideoById(current);
+  ev.target.blur();
+  render();
+});
+
+$("copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText($("csv").value);
+  $("copied").textContent = "copied";
+});
+
+render();
+</script>
+</body>
+</html>

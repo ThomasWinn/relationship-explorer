@@ -42,8 +42,24 @@ anyone else (a person in a clip being reacted to, a street interviewee, a guest)
 - **Sponsor reads, intros and outros** spoken by the host are `creator`.
 - **Music, silence, or a title card with no speech:** no row.
 
-In the YouTube player: `k` pauses, `j` and `l` jump 10 seconds, the arrow keys
-jump 5, and `,` and `.` step one frame while paused. 1.25x speed is fine.
+### The labeling page (faster)
+
+`label.html` plays each of the 10 videos and writes the rows for you: press
+`c` when the host starts talking, `x` when anyone else does and `g` when
+speech stops. The page takes the time from the player, ends each row where the
+next one starts, and stops at 10:00. Marks are kept in the browser between
+visits.
+
+```bash
+uv run python -m http.server 8000 --bind 127.0.0.1 --directory evals/clip_vs_creator
+# open http://localhost:8000/label.html
+```
+
+YouTube won't play embedded videos from a page opened as a file, hence the
+local server. When you're done, press "Copy labels.csv" and replace the
+file's contents with it. Getting each switch within a second or two is
+enough: 1.25x speed is fine.
+
 After each video, run `uv run pytest tests/test_labels.py -q` to catch typos.
 
 Once a video is labeled, don't change its rows. Fix a real mistake in its own
