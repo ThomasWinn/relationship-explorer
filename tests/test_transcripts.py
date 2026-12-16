@@ -60,3 +60,27 @@ def test_prompt_names_the_channel():
     prompt = build_prompt(channel="Hec Speaks", title="She ignored every red flag")
     assert "Hec Speaks" in prompt
     assert "creator" in prompt and "clip" in prompt
+
+
+def test_transcribe_sends_cheap_video_settings():
+    from types import SimpleNamespace
+
+    from relationship_explorer.transcripts import GeminiTranscript, transcribe
+
+    sent = {}
+
+    def generate_content(model, contents, config):
+        sent.update(model=model, contents=contents, config=config)
+        return SimpleNamespace(
+            candidates=[SimpleNamespace(finish_reason="STOP")],
+            usage_metadata=SimpleNamespace(prompt_token_count=100, candidates_token_count=20, thoughts_token_count=5),
+            parsed=GeminiTranscript(segments=[]),
+        )
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    _, usage, _ = transcribe(client, "gemini-4-hydrogen", "https://www.youtube.com/watch?v=x", "Hec Speaks", "A title")
+    video = sent["contents"].parts[0]
+    assert video.video_metadata.fps == 0.2  # one frame every 5 seconds
+    assert sent["config"].thinking_config.thinking_level == "LOW"  # the SDK upper-cases it
+    assert sent["config"].media_resolution == "MEDIA_RESOLUTION_LOW"
+    assert usage == {"input": 100, "output": 25, "thoughts": 5}

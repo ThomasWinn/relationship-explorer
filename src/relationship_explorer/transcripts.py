@@ -15,6 +15,10 @@ from relationship_explorer.schema import Role
 
 # Allowed slack, in seconds, for a segment time past the video's listed length.
 END_SLACK_S = 10
+# Cheaper settings, chosen on a 10-minute Hec Speaks video: they matched full Hydrogen on 99% of
+# seconds with the same splits, for about 40% less (DESIGN.md has the record).
+VIDEO_FPS = 0.2  # one frame every 5 seconds; the audio is still complete
+THINKING_LEVEL = "low"
 
 
 class GeminiSegment(BaseModel):
@@ -97,13 +101,14 @@ def transcribe(client: genai.Client, model: str, url: str, channel: str, title: 
     response = client.models.generate_content(
         model=model,
         contents=types.Content(parts=[
-            types.Part(file_data=types.FileData(file_uri=url)),
+            types.Part(file_data=types.FileData(file_uri=url), video_metadata=types.VideoMetadata(fps=VIDEO_FPS)),
             types.Part(text=build_prompt(channel, title)),
         ]),
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             response_schema=GeminiTranscript,
             media_resolution=types.MediaResolution.MEDIA_RESOLUTION_LOW,
+            thinking_config=types.ThinkingConfig(thinking_level=THINKING_LEVEL),
         ),
     )
     finish = response.candidates[0].finish_reason if response.candidates else None

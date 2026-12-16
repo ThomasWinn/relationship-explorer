@@ -30,7 +30,13 @@ from langfuse import get_client
 
 from relationship_explorer.clip_vs_creator import LABELS_PATH, load_labels
 from relationship_explorer.storage import PRIVATE_DIR, kept_videos, now_utc
-from relationship_explorer.transcripts import TranscriptError, to_segments, transcribe
+from relationship_explorer.transcripts import (
+    THINKING_LEVEL,
+    VIDEO_FPS,
+    TranscriptError,
+    to_segments,
+    transcribe,
+)
 
 
 def main() -> None:
@@ -111,6 +117,7 @@ def main() -> None:
         (out_dir / f"{video_id}.json").write_text(json.dumps({
             "video_id": video_id, "model": args.model, "url": row["url"], "duration_s": duration_s,
             "transcribed_at": now_utc(), "finish_reason": finish, "usage": usage,
+            "settings": {"media_resolution": "low", "fps": VIDEO_FPS, "thinking_level": THINKING_LEVEL},
             "segments": [s.model_dump(mode="json") for s in segments],
         }, ensure_ascii=False, indent=1))
         used_s += duration_s
