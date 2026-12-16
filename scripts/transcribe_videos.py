@@ -39,12 +39,15 @@ def main() -> None:
     p.add_argument("--max-hours", type=float, default=7.5, help="stop before this much video in one run")
     p.add_argument("--limit", type=int, help="transcribe at most this many videos")
     p.add_argument("--labeled", action="store_true", help=f"only videos with hand labels in {LABELS_PATH.name}")
+    p.add_argument("--video", action="append", help="only this video id (repeatable)")
     args = p.parse_args()
 
     picks = kept_videos()
     if args.labeled:
         labeled = set(load_labels())
         picks = [row for row in picks if row["video_id"] in labeled]
+    if args.video:
+        picks = [row for row in picks if row["video_id"] in args.video]
     out_dir = PRIVATE_DIR / "transcripts" / args.model
     todo = [row for row in picks if not (out_dir / f"{row['video_id']}.json").exists()]
     if not todo:
