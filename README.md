@@ -4,17 +4,23 @@
 
 ```bash
 uv sync
-uv run python scripts/fetch_webis_tldr.py
+cp .env.example .env   # then fill in the keys
 ```
 
-The second command downloads the Webis-TLDR-17 Reddit corpus (a 3.1 GB zip from
-Zenodo) and keeps only dating and relationship subreddits, writing
-`data/processed/webis_dating.parquet`. Downloaded and generated data stay out of
-git. See [data/README.md](data/README.md) for the fields, options and the
-dataset's CC BY 4.0 attribution.
+Then collect the data and build the database; see
+[data/README.md](data/README.md) for the scripts in order, what each keeps and
+what it costs. Downloaded and generated data stay out of git.
+
+Sources so far: Reddit posts from the Webis-TLDR-17 corpus (2006 to 2016) and
+the Arctic Shift archive (2017 on), YouTube comments on street-interview,
+dating and reaction videos, and Bluesky posts (2023 on). Video transcripts from
+Gemini are kept private.
 
 ## Data credits
 
 Reddit posts come from Webis-TLDR-17 (Syed, Völske, Potthast and Stein, 2017),
 [doi:10.5281/zenodo.1043504](https://doi.org/10.5281/zenodo.1043504), licensed
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Reddit posts from 2017 on come from [Project Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift)
+by Arthur Heitmann.

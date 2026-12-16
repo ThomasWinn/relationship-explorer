@@ -1,7 +1,26 @@
 # Data
 
-Raw and processed data are not in git. `data/raw/` and `data/processed/` are
-gitignored; run the scripts below to build them on your machine.
+Raw and processed data are not in git. `data/raw/`, `data/processed/` and
+`data/private/` are gitignored; run the scripts below to build them on your
+machine. The lists that drive collection are committed: `subreddits.txt`,
+`arctic_subreddits.txt`, `youtube_channels.txt`, `youtube_queries.txt`,
+`keywords.txt` and the picked videos in `videos.csv`.
+
+## In order
+
+```bash
+uv run python scripts/fetch_webis_tldr.py      # Reddit 2006-2016: download and filter (once)
+uv run python scripts/fetch_arctic_shift.py    # Reddit 2017 on, from Arctic Shift (about 2 hours)
+uv run python scripts/shortlist_videos.py      # YouTube: candidates -> videos.csv; mark keep=x
+uv run python scripts/fetch_youtube.py         # YouTube: titles, descriptions, comments
+uv run python scripts/fetch_bluesky.py         # Bluesky: posts per keyword
+uv run python scripts/transcribe_videos.py     # Gemini transcripts (stops after --max-hours, default 7.5)
+uv run python scripts/build_db.py              # rebuild posts, videos and transcript tables
+```
+
+`build_db.py` writes `data/processed/explorer.duckdb` (`posts`, `videos`, and
+`preferences`, which it leaves alone) and `data/private/transcripts.duckdb`.
+It can be rerun at any time.
 
 ## Webis-TLDR-17 (Reddit posts)
 
@@ -41,7 +60,7 @@ uv run python scripts/fetch_webis_tldr.py --limit 200000      # read only the fi
 
 | Field | Notes |
 | --- | --- |
-| `id` | Reddit id |
+| `id` | Reddit id: `t3_` plus the post id for submissions, a bare comment id otherwise |
 | `subreddit`, `subreddit_id` | where it was posted |
 | `is_submission` | true when the post has a title; comments have none |
 | `title` | post title, empty for comments |
@@ -79,3 +98,62 @@ subreddits and drops some fields; it does not change the post text.
   doi       = {10.5281/zenodo.1043504}
 }
 ```
+
+## Reddit from 2017 on (Arctic Shift)
+
+- **What:** posts from the subreddits in `arctic_subreddits.txt`, from January
+  2017 to last month, taken from the [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift)
+  archive of public Reddit posts. For each subreddit and month, the first 100
+  posts after the 1st and after the 15th, so every month counts about the same.
+- **Dropped before saving:** removed and deleted posts (their text is gone),
+  NSFW posts and moderator posts.
+- **What's kept:** id, subreddit, title, text, date, NSFW flag, score and
+  comment count. Author fields are never requested. In `posts`, title and text
+  are one text, and the link is `reddit.com/r/<subreddit>/comments/<id>/`.
+- **Duplicates:** the same text under two ids, in either Reddit source, is
+  kept once by `build_db.py`.
+- **Caveat:** the archive keeps posts their authors deleted later.
+- **Cost:** free. About 1,900 requests at one a second, written one file per
+  subreddit and month to `data/raw/reddit/`; a rerun skips months already saved.
+
+## YouTube (comments and video details)
+
+- **Which videos:** `scripts/shortlist_videos.py` lists the latest uploads of
+  the reaction channels in `youtube_channels.txt` and the top results for each
+  query in `youtube_queries.txt`, 2 to 30 minutes long. You mark `keep` in
+  `videos.csv`.
+- **What's kept:** title, description, channel, length and publish date per
+  video; up to 300 top-level comments per video, most relevant first. Commenter
+  names, avatars and channels are removed before anything is saved.
+- **Cost:** the YouTube Data API's free 10,000 units a day. The shortlist uses
+  about 800, and comments 1 unit per 100.
+
+## Bluesky (posts)
+
+- **What:** English posts matching each keyword in `keywords.txt`, searched
+  once per half-year from July 2023 to now (50 top posts each), because a
+  single search returns almost only the last few weeks. Bluesky opened in 2023,
+  so this covers 2023 onward; Webis covers 2006 to 2016.
+- **Dropped before saving:** posts Bluesky's moderation labels adult or
+  graphic, and posts by authors who asked Bluesky to hide their posts from
+  logged-out viewers (about 28% of results).
+- **What's kept:** the post and its link. Only the author's DID is kept, because
+  it's part of the link; no handle, display name or avatar.
+- **Cost:** free; signs in with an app password (`BLUESKY_HANDLE`,
+  `BLUESKY_APP_PASSWORD`).
+
+## Transcripts (private)
+
+`scripts/transcribe_videos.py` sends each kept video's public link to
+`gemini-4-hydrogen`, which watches it (one frame every 5 seconds plus all the
+sound) and returns segments with
+`MM:SS` times, a role (`creator` for the channel's host, `clip` for anyone
+else) and the words spoken. They stay in `data/private/`, never in the repo or
+the deployed app. The hand labels that score them are in
+[`evals/clip_vs_creator/`](../evals/clip_vs_creator/README.md).
+
+Hydrogen isn't on Gemini's free tier for video in practice: free-tier video
+requests went unanswered. On prepaid credit, the 50 picked videos (11.8 hours)
+cost about $7. Gemini refuses some videos with `RECITATION` when a
+word-for-word transcript would match text that already exists (big podcasts
+publish theirs); those are reported as failed and skipped.

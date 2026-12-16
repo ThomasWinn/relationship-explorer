@@ -1,0 +1,11 @@
+# YouTube searches run by scripts/shortlist_videos.py (one query per line).
+# Lines starting with # are ignored. Results are tagged kind=search.
+
+street interview dating
+would you date a short guy street interview
+dating deal breakers street interview
+what do women want in a man street interview
+what do men want in a woman street interview
+how much should a man make street interview
+dating standards street interview
+modern dating relationship advice

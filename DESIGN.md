@@ -17,7 +17,8 @@ It is also written for engineers and hiring managers reading the repo. The decis
 
 - **Rate looks from photos.** No image scoring of any kind, now or later.
 - **Store usernames.** Posts are kept without author names or handles. The Webis script already drops the `author` field.
-- **Put raw posts in the public repo.** Downloaded and processed data stay local: `data/raw/` and `data/processed/` are gitignored. The repo holds code, schemas and aggregate results, not post text dumps.
+- **Quote posts their authors hid from logged-out viewers.** Bluesky authors can ask for that; their posts are dropped at collection.
+- **Put raw posts or transcripts in the public repo.** Downloaded and processed data stay local: `data/raw/`, `data/processed/` and `data/private/` are gitignored. The repo holds code, schemas and aggregate results, not post text dumps.
 
 ## Budgets
 
@@ -25,3 +26,72 @@ It is also written for engineers and hiring managers reading the repo. The decis
 | --- | --- |
 | Cost per answer (USD) | TODO |
 | p95 latency per answer (seconds) | TODO |
+
+## Decision records
+
+Each record says what was chosen, what was rejected, and the number or fact that decided it.
+
+### Collection saves raw API responses; tables are rebuilt from them (Dec 15, 2026)
+
+- **Chose:** every fetcher writes the API's own responses to `data/raw/` as JSONL, and `scripts/build_db.py` rebuilds `posts` and `videos` from them on every run.
+- **Rejected:** writing rows straight into DuckDB. It has one step fewer, but the schema will change in week 3, and every change would mean pulling again: YouTube quota now, and X charges $0.005 a post.
+- **Why it's safe to rebuild:** `post_id` is `<platform>:<the platform's own id>`, so preference rows still point at the same post after a rebuild.
+
+### One posts table for every platform (Dec 15, 2026)
+
+- **Chose:** YouTube comments, Bluesky posts and Reddit posts share one `posts` table (post_id, platform, thread_id, channel, url, text, posted_at, fetched_at). Video titles and descriptions go in `videos`, joined on `thread_id`.
+- **Rejected:** a table per platform. Counts across platforms would need a union in every query.
+- **Reddit gaps:** Webis has no dates or thread ids. Submissions link to `reddit.com/r/<subreddit>/comments/<id>/`, but 27,115 of the 441,148 Reddit posts (6%) carry comment ids, and a comment's link needs its thread id, so those have no `url`. Week 3 can't link a quote from them to its source.
+
+### Reddit from 2017 on comes from the Arctic Shift archive (Dec 16, 2026)
+
+- **Chose:** sample the Arctic Shift archive from January 2017: the first 100 posts after the 1st and after the 15th of each month, in the 8 subreddits of `data/arctic_subreddits.txt`. Only the id, subreddit, title, text, date, NSFW flag, score and comment count are requested, never the author. Removed, deleted, NSFW and moderator posts are dropped before saving.
+- **Why:** Webis stops in 2016, before Hinge's relaunch and Bumble's growth, and with every other source from 2023 on, any difference between Reddit and YouTube was also a difference of a decade.
+- **Rejected:** Reddit's own API (new apps have needed Reddit's approval since November 2025, and outside reports say new requests closed on October 31, 2026), and reading Reddit through Claude in Chrome (the extension refuses reddit.com, and Reddit's terms bar automated collection).
+- **Result:** 82,754 posts from January 2017 to November 2026, between 6,206 (2022) and 10,259 (2024) a year, after removed posts and repeats were dropped. Webis still supplies 439,642, so a count pooled over all Reddit posts is mostly 2006 to 2016.
+- **Caveat:** the archive keeps posts their authors deleted later, and there's no way to tell which. Moderators remove many posts before anyone reads them: 91 of 100 posts on one day in r/dating had no text left.
+
+### Repeated Reddit text is kept once (Dec 16, 2026)
+
+- **Chose:** when the same Reddit text appears under two ids, the build keeps the earliest copy (Webis rows have no date, so they win).
+- **Why:** 1,506 Webis posts (3,477 once Arctic Shift was added) were word-for-word copies of another, mostly the same person posting a story to both r/relationships and r/relationship_advice; the largest group, 75 copies, looks like a moderator's form reply. Counted as they were, one person's post would count twice.
+- **Rejected:** the same rule for YouTube and Bluesky, where short identical comments ("Facts") usually come from different people.
+
+### Transcripts live in a separate private database (Dec 15, 2026)
+
+- **Chose:** Gemini transcripts go to `data/private/transcripts.duckdb`, outside the explorer DB the app will ship. Langfuse gets token and segment counts, never transcript text.
+- **Rejected:** a `transcripts` table in the explorer DB. One careless deploy would publish whole videos' worth of other people's speech.
+
+### Speaker roles: creator or clip (Dec 15, 2026)
+
+- **Chose:** every transcript segment is `creator` (the channel's own host, including when interviewing) or `clip` (anyone else: a person in a reacted-to clip, a street interviewee, a guest). A free-text `speaker` label tells people apart.
+- **Rejected:** a third `interviewee` role. What matters downstream is whether a take is the creator's (one person's opinion, trust tier 4) or someone else's.
+
+### Bluesky is searched half-year by half-year (Dec 15, 2026)
+
+- **Chose:** each keyword is searched once per half-year from July 2023, 50 top posts each.
+- **Rejected:** one search per keyword. Even sorted by "top", 85% of the 5,400 posts it returned were from December 2026, which would have made "what people say" mean "what people said over the holidays".
+
+### Bluesky posts hidden from logged-out viewers are dropped (Dec 15, 2026)
+
+- **Chose:** drop posts whose author has Bluesky's `!no-unauthenticated` label, and posts its moderation labels adult or graphic.
+- **Why:** the signed-in API returns posts their authors asked to keep away from logged-out viewers, and this app would quote them publicly. A spot check of 5 stored links found one. The rule dropped 1,672 of about 6,000 posts (28%), and 106 more were labeled adult.
+
+### X is not collected in week 2 (Dec 15, 2026)
+
+- **Chose:** skip X this week and keep the $25.
+- **Why:** pay-per-use recent search reaches back only 7 days, so every post would come from the week before Christmas; full-archive search may need an access upgrade. The keyword list in `data/keywords.txt` is ready for X when it's added.
+
+### Videos are picked by hand from a script's shortlist (Dec 15, 2026)
+
+- **Chose:** `scripts/shortlist_videos.py` lists the reaction channels' latest uploads and the top search results, 2 to 30 minutes long, and a person marks which to keep in `data/videos.csv`.
+- **Rejected:** keeping the top results automatically. Of the first 118 candidates, several were off topic (salary surveys, "how to record street interviews").
+- **Picked:** 50 of the 118 (11.8 hours): 22 from the reaction channels (8 Alexander Grace, 8 Darius M, 6 Hec Speaks) and 28 search results. Dropped: off-topic videos, subtitled interviews whose speech isn't English (Korean, Japanese, Hindi, Russian, Chinese), most advice talks, and near-duplicate "would you date a short guy" videos.
+
+### Transcription model: Gemini 4 Hydrogen on paid credit, at reduced settings (Dec 16, 2026; accuracy pending labels)
+
+- **Chose:** `gemini-4-hydrogen` on $10 of prepaid credit, at low media resolution, one frame every 5 seconds and low thinking. It transcribed 47 of the 50 picked videos (10.8 hours of video) for about $6.70.
+- **Why paid:** on the free tier, Hydrogen accepted video requests but never answered (three tries, 3 to 16 minutes each), and `gemini-3.5-flash`, `3.7-flash` and `3.8-flash` answered "high demand". `gemini-4-argon`, the planned challenger, is no longer offered to new users, and `gemini-4-neon` and `gemini-4-carbon` aren't on the free tier.
+- **Why these settings:** on a 10-minute Hec Speaks video, one frame every 5 seconds with low thinking matched full Hydrogen on 99% of seconds, with speaker changes at the same moments, for $0.10 instead of $0.16. Fewer frames made almost all the difference; low thinking cut thought tokens only from 3,960 to 3,574. `gemini-3.6-flash` also matched on 99% of seconds but merged short turns, so its speaker changes landed a median 6 seconds off.
+- **Not transcribed:** 3 videos (a Diary of a CEO clip, a Darius M video and a Desirable Truth video) that Gemini stopped twice each with "RECITATION", its check against reproducing text that already exists. Their comments are still collected. Asking for a paraphrase would get past the check but lose the exact words.
+- **Result:** TODO: score Hydrogen, and `gemini-3.6-flash` for comparison, on the 10 hand-labeled videos (first 10 minutes of each).
