@@ -22,9 +22,10 @@ import json
 import sys
 import time
 
+import httpx
 from dotenv import load_dotenv
 from google import genai
-from google.genai import errors
+from google.genai import errors, types
 from langfuse import get_client
 
 from relationship_explorer.clip_vs_creator import LABELS_PATH, load_labels
@@ -50,7 +51,10 @@ def main() -> None:
         sys.exit(f"Nothing to do: {len(picks)} videos picked, all already transcribed by {args.model}.")
 
     load_dotenv()
-    client = genai.Client()  # reads GEMINI_API_KEY
+    # Retry server errors such as 503 "high demand"; 429 is handled below.
+    retry = types.HttpRetryOptions(attempts=5, initial_delay=10, http_status_codes=[500, 502, 503, 504])
+    # A request with no answer in 15 minutes is given up on (Gemini hangs when overloaded).
+    client = genai.Client(http_options=types.HttpOptions(timeout=900_000, retry_options=retry))
     langfuse = get_client()
 
     budget_s, used_s, done, failed = args.max_hours * 3600, 0.0, 0, []
@@ -60,6 +64,7 @@ def main() -> None:
             print(f"Stopping: next video would pass {args.max_hours} hours. Run again tomorrow.")
             break
         video_id = row["video_id"]
+        print(f"{video_id}  transcribing ({row['minutes']} min) {row['title'][:45]}...", flush=True)
         with langfuse.start_as_current_observation(
             name="transcribe-video", as_type="generation", model=args.model,
             input={"url": row["url"]},
@@ -79,6 +84,15 @@ def main() -> None:
                     print(f"Rate limit or daily quota hit at {video_id}: {err}")
                     break
                 raise
+            except errors.ServerError as err:
+                generation.update(level="ERROR", status_message=str(err)[:500])
+                print(f"Stopping: Gemini still failing after 5 tries at {video_id}: {err}")
+                break
+            except httpx.TimeoutException:
+                generation.update(level="ERROR", status_message="no answer in 15 minutes")
+                print(f"Stopping: Gemini gave no answer in 15 minutes at {video_id}. It's likely overloaded; "
+                      "try again later.")
+                break
             except TranscriptError as err:
                 generation.update(level="ERROR", status_message=str(err)[:500])
                 failed.append(video_id)
