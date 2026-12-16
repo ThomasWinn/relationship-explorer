@@ -44,6 +44,13 @@ def bsky(rkey, text="Dating apps are a chore."):
     }}
 
 
+def arctic(post_id, title="Is 5'9 too short?"):
+    return {"fetched_at": FETCHED, "data": {
+        "id": post_id, "subreddit": "dating", "title": title, "selftext": "", "created_utc": 1749513600,
+        "over_18": False, "distinguished": None, "score": 3, "num_comments": 4,
+    }}
+
+
 def make_raw(tmp_path):
     raw = tmp_path / "raw"
     write(raw / "youtube" / "videos.jsonl", [video("v1")])
@@ -51,6 +58,8 @@ def make_raw(tmp_path):
     # The same post found under two keywords is stored once.
     write(raw / "bluesky" / "dating.jsonl", [bsky("a"), bsky("b")])
     write(raw / "bluesky" / "first-date.jsonl", [bsky("b")])
+    # A post on a window boundary can come back twice; it's stored once.
+    write(raw / "reddit" / "dating" / "2025-06.jsonl", [arctic("1l7a"), arctic("1l7a")])
     return raw
 
 
@@ -58,6 +67,9 @@ def make_webis(tmp_path):
     path = tmp_path / "webis_dating.parquet"
     pq.write_table(pa.Table.from_pylist([
         {"id": "t3_abc12", "subreddit": "dating_advice", "is_submission": True, "title": "Too picky?",
+         "content": "I only date tall men.", "summary": "Am I too picky"},
+        # The same post under a second id (posted to two subreddits) is kept once.
+        {"id": "t3_dup99", "subreddit": "relationship_advice", "is_submission": True, "title": "Too picky?",
          "content": "I only date tall men.", "summary": "Am I too picky"},
         {"id": "c0r2xyz", "subreddit": "relationships", "is_submission": False, "title": None,
          "content": "Talk to her.", "summary": None},
@@ -93,13 +105,14 @@ def test_builds_posts_and_videos(tmp_path):
     con = duckdb.connect(str(tmp_path / "explorer.duckdb"))
     assert con.execute("SELECT count(*) FROM videos").fetchone() == (1,)
     rows = dict(con.execute("SELECT platform, count(*) FROM posts GROUP BY platform").fetchall())
-    assert rows == {"youtube": 1, "bluesky": 2}  # empty comment dropped, duplicate post stored once
+    assert rows == {"youtube": 1, "bluesky": 2, "reddit": 1}  # empty comment dropped, duplicates stored once
     assert con.execute("SELECT channel FROM posts WHERE platform = 'youtube'").fetchone() == ("Hec Speaks",)
     assert counts["skipped"] == 1
 
 
 def test_loads_webis_when_present(tmp_path):
-    run(tmp_path, webis_path=make_webis(tmp_path))
+    counts = run(tmp_path, webis_path=make_webis(tmp_path))
+    assert counts["duplicates"] == 1
     con = duckdb.connect(str(tmp_path / "explorer.duckdb"))
     rows = con.execute(
         "SELECT post_id, channel, url, text FROM posts WHERE platform = 'reddit' ORDER BY post_id"
@@ -107,6 +120,7 @@ def test_loads_webis_when_present(tmp_path):
     # Only submissions (t3_ ids) get a link: a comment's link needs its thread id, which Webis lacks.
     assert rows == [
         ("reddit:c0r2xyz", "relationships", None, "Talk to her."),
+        ("reddit:t3_1l7a", "dating", "https://www.reddit.com/r/dating/comments/1l7a/", "Is 5'9 too short?"),  # Arctic
         ("reddit:t3_abc12", "dating_advice", "https://www.reddit.com/r/dating_advice/comments/abc12/",
          "Too picky?\n\nI only date tall men.\n\nTL;DR: Am I too picky"),
     ]
@@ -122,7 +136,7 @@ def test_rebuild_keeps_preferences(tmp_path):
     run(tmp_path)
     con = duckdb.connect(str(db_path))
     assert con.execute("SELECT count(*) FROM preferences").fetchone() == (1,)
-    assert con.execute("SELECT count(*) FROM posts").fetchone() == (3,)
+    assert con.execute("SELECT count(*) FROM posts").fetchone() == (4,)
 
 
 def test_transcripts_go_to_the_private_db_only(tmp_path):

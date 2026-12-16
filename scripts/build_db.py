@@ -27,7 +27,8 @@ def main() -> None:
         ).fetchall()
     for platform, channel, n in rows:
         print(f"  {platform:8} {channel[:30]:30} {n:>8,}")
-    print(f"  posts in all: {sum(counts['posts'].values()):,}  (skipped with no text: {counts['skipped']})")
+    print(f"  posts in all: {sum(counts['posts'].values()):,}  (skipped with no text: {counts['skipped']}, "
+          f"Reddit duplicates dropped: {counts['duplicates']:,})")
     print(f"{PRIVATE_DB_PATH}\n  transcript segments: {counts['transcript_segments']:,}")
 
 

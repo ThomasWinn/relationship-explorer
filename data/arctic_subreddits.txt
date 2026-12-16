@@ -1,0 +1,11 @@
+# Subreddits pulled from the Arctic Shift archive by scripts/fetch_arctic_shift.py,
+# for Reddit posts from 2017 on (Webis stops in 2016). Lines starting with # are ignored.
+
+dating
+dating_advice
+hingeapp
+Tinder
+Bumble
+datingoverthirty
+relationship_advice
+relationships

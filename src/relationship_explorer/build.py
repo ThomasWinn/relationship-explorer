@@ -15,7 +15,7 @@ from pathlib import Path
 import duckdb
 from pydantic import ValidationError
 
-from relationship_explorer import bluesky, youtube
+from relationship_explorer import bluesky, reddit, youtube
 from relationship_explorer.db import TRANSCRIPT_SEGMENTS_DDL, create_tables, insert_rows
 from relationship_explorer.schema import Post
 from relationship_explorer.storage import (
@@ -45,6 +45,15 @@ FROM (
     QUALIFY row_number() OVER (PARTITION BY id) = 1
 )
 WHERE text <> ''
+"""
+
+# The same Reddit text under two ids (reposted, or posted to two subreddits) is
+# one person's post: keep the earliest copy (Webis rows have no date, so they win).
+REDDIT_DEDUPE = """
+DELETE FROM posts WHERE post_id IN (
+    SELECT post_id FROM posts WHERE platform = 'reddit'
+    QUALIFY row_number() OVER (PARTITION BY text ORDER BY posted_at NULLS FIRST, post_id) > 1
+)
 """
 
 
@@ -82,6 +91,19 @@ def _bluesky(raw_dir: Path, skipped: Counter) -> list[Post]:
     return list(posts.values())
 
 
+def _reddit(raw_dir: Path, skipped: Counter) -> list[Post]:
+    """Recent posts from Arctic Shift; the older Webis posts are loaded separately."""
+    posts = {}
+    for path in sorted((raw_dir / "reddit").glob("*/*.jsonl")):
+        for record in read_jsonl(path):
+            post = reddit.to_post(record["data"], record["fetched_at"])
+            if post:
+                posts.setdefault(post.post_id, post)
+            else:
+                skipped["reddit"] += 1
+    return list(posts.values())
+
+
 def _transcripts(transcripts_dir: Path, private_db_path: Path) -> int:
     rows = []
     for path in sorted(transcripts_dir.glob("*/*.json")):
@@ -109,6 +131,7 @@ def build(
     skipped: Counter = Counter()
     videos, youtube_posts = _youtube(raw_dir, skipped)
     bluesky_posts = _bluesky(raw_dir, skipped)
+    reddit_posts = _reddit(raw_dir, skipped)
 
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(db_path)) as con:
@@ -116,15 +139,17 @@ def build(
         con.execute("DROP TABLE IF EXISTS videos")
         create_tables(con)
         insert_rows(con, "videos", videos)
-        insert_rows(con, "posts", youtube_posts + bluesky_posts)
+        insert_rows(con, "posts", youtube_posts + bluesky_posts + reddit_posts)
         if webis_path.exists():
             mtime = datetime.fromtimestamp(os.path.getmtime(webis_path), UTC).isoformat()
             con.execute(WEBIS_INSERT, [mtime, str(webis_path)])
+        duplicates = con.execute(REDDIT_DEDUPE).fetchone()[0]
         by_platform = dict(con.execute("SELECT platform, count(*) FROM posts GROUP BY platform").fetchall())
 
     return {
         "videos": len(videos),
         "posts": by_platform,
         "skipped": sum(skipped.values()),
+        "duplicates": duplicates,
         "transcript_segments": _transcripts(transcripts_dir, private_db_path),
     }
