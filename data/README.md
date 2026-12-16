@@ -3,17 +3,18 @@
 Raw and processed data are not in git. `data/raw/`, `data/processed/` and
 `data/private/` are gitignored; run the scripts below to build them on your
 machine. The lists that drive collection are committed: `subreddits.txt`,
-`youtube_channels.txt`, `youtube_queries.txt`, `keywords.txt` and the picked
-videos in `videos.csv`.
+`arctic_subreddits.txt`, `youtube_channels.txt`, `youtube_queries.txt`,
+`keywords.txt` and the picked videos in `videos.csv`.
 
 ## In order
 
 ```bash
-uv run python scripts/fetch_webis_tldr.py      # Reddit: download and filter (once)
+uv run python scripts/fetch_webis_tldr.py      # Reddit 2006-2016: download and filter (once)
+uv run python scripts/fetch_arctic_shift.py    # Reddit 2017 on, from Arctic Shift (about 2 hours)
 uv run python scripts/shortlist_videos.py      # YouTube: candidates -> videos.csv; mark keep=x
 uv run python scripts/fetch_youtube.py         # YouTube: titles, descriptions, comments
 uv run python scripts/fetch_bluesky.py         # Bluesky: posts per keyword
-uv run python scripts/transcribe_videos.py     # Gemini transcripts (about 7.5 h of video a run)
+uv run python scripts/transcribe_videos.py     # Gemini transcripts (stops after --max-hours, default 7.5)
 uv run python scripts/build_db.py              # rebuild posts, videos and transcript tables
 ```
 
@@ -98,6 +99,23 @@ subreddits and drops some fields; it does not change the post text.
 }
 ```
 
+## Reddit from 2017 on (Arctic Shift)
+
+- **What:** posts from the subreddits in `arctic_subreddits.txt`, from January
+  2017 to last month, taken from the [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift)
+  archive of public Reddit posts. For each subreddit and month, the first 100
+  posts after the 1st and after the 15th, so every month counts about the same.
+- **Dropped before saving:** removed and deleted posts (their text is gone),
+  NSFW posts and moderator posts.
+- **What's kept:** id, subreddit, title, text, date, NSFW flag, score and
+  comment count. Author fields are never requested. In `posts`, title and text
+  are one text, and the link is `reddit.com/r/<subreddit>/comments/<id>/`.
+- **Duplicates:** the same text under two ids, in either Reddit source, is
+  kept once by `build_db.py`.
+- **Caveat:** the archive keeps posts their authors deleted later.
+- **Cost:** free. About 1,900 requests at one a second, written one file per
+  subreddit and month to `data/raw/reddit/`; a rerun skips months already saved.
+
 ## YouTube (comments and video details)
 
 - **Which videos:** `scripts/shortlist_videos.py` lists the latest uploads of
@@ -126,9 +144,16 @@ subreddits and drops some fields; it does not change the post text.
 
 ## Transcripts (private)
 
-`scripts/transcribe_videos.py` sends each kept video's public link to Gemini,
-which watches it (a frame a second plus the sound) and returns segments with
+`scripts/transcribe_videos.py` sends each kept video's public link to
+`gemini-4-hydrogen`, which watches it (one frame every 5 seconds plus all the
+sound) and returns segments with
 `MM:SS` times, a role (`creator` for the channel's host, `clip` for anyone
 else) and the words spoken. They stay in `data/private/`, never in the repo or
 the deployed app. The hand labels that score them are in
 [`evals/clip_vs_creator/`](../evals/clip_vs_creator/README.md).
+
+Hydrogen isn't on Gemini's free tier for video in practice: free-tier video
+requests went unanswered. On prepaid credit, the 50 picked videos (11.8 hours)
+cost about $7. Gemini refuses some videos with `RECITATION` when a
+word-for-word transcript would match text that already exists (big podcasts
+publish theirs); those are reported as failed and skipped.
