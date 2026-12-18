@@ -143,3 +143,10 @@ Each record says what was chosen, what was rejected, and the number or fact that
   - The money and height questions mostly found posts on their topic: 4 and 3 of 5.
   - "I won't date a single mom" and "my boyfriend still lives with his parents" matched surface words ("single", "my boyfriend") instead: 1 and 0 of 5. The second may simply have no matching posts among these 11,441.
 - **Still open:** whether a bigger model does better on a fixed set of questions, before week 4's agent relies on search. Questions that fit a topic can go through `preferences` instead.
+
+### Quotes are whole thoughts, one topic per row (Dec 19, 2026)
+
+- **Chose:** a quote is the shortest complete thought that shows the preference on its own, usually the whole sentence. A thought that covers several topics becomes one row per topic, all sharing the quote. On the labeling page you tick every topic once and get the rows.
+- **Why:** the app shows quotes as evidence. Under the first rule, "shortest words that carry it", a draft quoted "pays 90% of the bills" from "Women want a dude that earns 3 times what they earn, … and pays 90% of the bills": alone, it doesn't say who pays or who wants it.
+- **Rejected:** one row with a list of topics. Rows that share a quote and stance already record that they were one thought. A list would need a split step before every count and score, and a stricter rule, since dealbreaker, gender and age would have to hold for every topic in the row.
+- **Cost:** the prompt became v2, and Sonnet redrafted the 50 tuning posts for $0.05. No labels had been saved.

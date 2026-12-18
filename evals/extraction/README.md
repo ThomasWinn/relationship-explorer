@@ -29,9 +29,9 @@ flagged or not) that it stands for. For example, a flagged test comment from
 YouTube stands for 29 posts, and an unflagged one for 309. Weighted scores
 describe every post. Unweighted scores describe the sample.
 
-Prompt work reads only the 50 tuning posts. 2 of the test posts were read in an
-earlier draw that was discarded, while this guide was being written. Both state no
-preference, and neither is used as an example here.
+Prompt work reads only the 50 tuning posts. 3 test posts have been seen anyway: 2
+in an earlier draw that was discarded, while this guide was being written, and 1
+while testing the labeling page. None is used as an example here or in the prompt.
 
 ## How to label
 
@@ -117,9 +117,16 @@ they date: "my boyfriend" doesn't tell you the speaker is a woman. Gender is
 
 ### Quote
 
-The quote is the shortest exact words that carry the preference, usually one
-sentence or clause, copied as written: don't fix spelling or join pieces from
-different places. Two rows from one sentence can share a quote.
+The quote is the shortest **complete thought** that shows the preference on its
+own: who wants, avoids or claims what. That's usually the whole sentence. The app
+shows quotes as evidence, so a reader must understand one without the rest of the
+post: "pays 90% of the bills" alone doesn't say who pays or who wants it. Copy
+the words as written: don't fix spelling or join pieces from different places.
+
+### One topic per row
+
+Each row has one topic. A thought that covers several topics becomes several rows
+that share the same quote, one per topic.
 
 ### One row per topic and stance
 
@@ -147,8 +154,8 @@ a preference on its own.
 
 | topic | stance | dealbreaker | gender | age | quote |
 |---|---|---|---|---|---|
-| height | wants | yes | woman | 31 | I need a man who's at least 6ft |
-| chores | wants | no | woman | 31 | Bonus if he cooks |
+| height | wants | yes | woman | 31 | As a 31F I need a man who's at least 6ft. |
+| chores | wants | no | woman | 31 | Bonus if he cooks. |
 
 **"Not dating smokers, period."**
 
@@ -160,16 +167,28 @@ a preference on its own.
 
 | topic | stance | dealbreaker | quote |
 |---|---|---|---|
-| income_or_job | indifferent | | his job doesn't matter to me |
-| personality | wants | no | I just want someone kind |
+| income_or_job | indifferent | | Honestly his job doesn't matter to me, I just want someone kind. |
+| personality | wants | no | Honestly his job doesn't matter to me, I just want someone kind. |
+
+Both rows share the sentence, because each half needs the other to read right.
 
 **"Women say height doesn't matter then filter out everyone under 6ft 😂"**
 
 | topic | stance | dealbreaker | quote |
 |---|---|---|---|
-| height | claims | | filter out everyone under 6ft |
+| height | claims | | Women say height doesn't matter then filter out everyone under 6ft 😂 |
 
 This is one row: both halves are claims about height.
+
+**"Women want a man who earns double what they do, cooks every night and still pays for every date."**
+
+| topic | stance | dealbreaker | quote |
+|---|---|---|---|
+| income_or_job | claims | | Women want a man who earns double what they do, cooks every night and still pays for every date. |
+| chores | claims | | (the same sentence) |
+| money | claims | | (the same sentence) |
+
+One thought, three topics: three rows with one quote.
 
 **"This guy is so right 💯"**
 

@@ -20,6 +20,10 @@
   button { font: inherit; padding: 4px 12px; cursor: pointer; }
   button.x { border: none; background: none; color: #6b7280; padding: 0 4px; }
   #error { color: #cf222e; min-height: 20px; }
+  #adder { border: 1px solid #d0d7de; border-radius: 6px; padding: 10px 12px; margin-top: 12px; }
+  #topics { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 8px; font-size: 14px; }
+  #topics label { cursor: pointer; white-space: nowrap; }
+  #picked { color: #57606a; font-size: 13px; }
   kbd { border: 1px solid #c8ccd1; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 13px ui-monospace, monospace; }
   .side p { margin: 0 0 10px; } .side ul { margin: 4px 0 12px; padding-left: 18px; }
 </style>
@@ -32,8 +36,13 @@
   <div id="text"></div>
   <div id="state"></div>
   <table><tbody id="rows"></tbody></table>
+  <div id="adder">
+    <div id="picked">Select the quote's words in the post.</div>
+    <div id="topics"></div>
+    <select id="addStance"></select>
+    <button id="add">Add rows from selection <kbd>a</kbd></button>
+  </div>
   <p>
-    <button id="add">Add from selection <kbd>a</kbd></button>
     <button id="none">No preference <kbd>n</kbd></button>
     <button id="save">Save &amp; next <kbd>s</kbd></button>
     <button id="prev">← Back</button> <button id="next">Skip →</button>
@@ -41,7 +50,8 @@
   <div id="error"></div>
 </main>
 <aside class="side note">
-  <p><b>How:</b> select the quote's words in the post, press <kbd>a</kbd>, then pick topic and stance.
+  <p><b>How:</b> select the whole thought in the post (usually the sentence), tick every topic it covers, pick a
+    stance, then press <kbd>a</kbd>: you get one row per topic, sharing the quote.
     <kbd>Esc</kbd> leaves a dropdown so the keys work again. <kbd>⌘</kbd><kbd>↵</kbd> saves from anywhere.</p>
   <p><kbd>a</kbd> add · <kbd>n</kbd> no preference (saves) · <kbd>s</kbd> save &amp; next · <kbd>←</kbd> <kbd>→</kbd> move ·
     <kbd>u</kbd> next unlabeled</p>
@@ -61,6 +71,7 @@
 <script>
 const $ = id => document.getElementById(id);
 let posts = [], labels = {}, topics = [], stances = [], genders = [], i = 0;
+let picked = null;  // the last words selected in the post, as [start, end] in UTF-16 units
 const working = {};  // edits not yet saved, by post key; kept while moving between posts
 
 // The server counts offsets in code points, as Python does; JavaScript strings count UTF-16 units.
@@ -136,20 +147,38 @@ function render() {
   });
 }
 
-function addFromSelection() {
-  const sel = window.getSelection(), p = post(), el = $("text");
-  if (!sel.rangeCount || sel.isCollapsed) return $("error").textContent = "Select the quote's words in the post first.";
+// Remember the selection, so ticking a topic (which can clear it) doesn't lose the words.
+document.addEventListener("selectionchange", () => {
+  const sel = window.getSelection(), el = $("text"), p = posts[i];
+  if (!p || !sel.rangeCount || sel.isCollapsed) return;
   const r = sel.getRangeAt(0);
-  if (!el.contains(r.startContainer) || !el.contains(r.endContainer)) return $("error").textContent = "Select words inside the post.";
+  if (!el.contains(r.startContainer) || !el.contains(r.endContainer)) return;
   const pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
   let a = pre.toString().length, b = a + r.toString().length;
   while (a < b && /\s/.test(p.text[a])) a++;
   while (b > a && /\s/.test(p.text[b - 1])) b--;
   if (a >= b) return;
-  sel.removeAllRanges(); $("error").textContent = "";
-  edit(rs => rs.push({topic: null, stance: null, dealbreaker: null, speaker_gender: null, speaker_age: null,
-                      start: toCp(p.text, a), end: toCp(p.text, b)}));
-  $("rows").lastElementChild.querySelector("select").focus();
+  picked = [a, b];
+  $("picked").textContent = "Selected: “" + p.text.slice(a, b) + "”";
+});
+
+function resetAdder() {
+  picked = null; $("picked").textContent = "Select the quote's words in the post.";
+  document.querySelectorAll("#topics input").forEach(c => { c.checked = false; }); $("addStance").value = "";
+}
+
+function addFromSelection() {
+  const p = post();
+  if (!picked) return $("error").textContent = "Select the quote's words in the post first.";
+  const ticked = [...document.querySelectorAll("#topics input:checked")].map(c => c.value);
+  const stance = $("addStance").value || null, [a, b] = picked;
+  $("error").textContent = "";
+  edit(rs => {
+    for (const topic of ticked.length ? ticked : [null])
+      rs.push({topic, stance, dealbreaker: null, speaker_gender: null, speaker_age: null,
+               start: toCp(p.text, a), end: toCp(p.text, b)});
+  });
+  window.getSelection().removeAllRanges(); resetAdder();
 }
 
 async function save(rows) {
@@ -162,7 +191,7 @@ async function save(rows) {
   labels[p.key] = data; delete working[p.key]; $("error").textContent = "";
   go(i + 1);
 }
-function go(n) { i = Math.max(0, Math.min(posts.length - 1, n)); $("error").textContent = ""; render(); }
+function go(n) { i = Math.max(0, Math.min(posts.length - 1, n)); $("error").textContent = ""; resetAdder(); render(); }
 function nextUnlabeled() { const n = posts.findIndex((p, k) => k > i && !labels[p.key]); go(n < 0 ? posts.findIndex(p => !labels[p.key]) : n); }
 
 $("add").onclick = addFromSelection;
@@ -172,7 +201,8 @@ $("prev").onclick = () => go(i - 1);
 $("next").onclick = () => go(i + 1);
 document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); return save(rowsFor(post())); }
-  const typing = ["SELECT", "INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
+  const f = document.activeElement;
+  const typing = f.tagName === "SELECT" || f.tagName === "TEXTAREA" || (f.tagName === "INPUT" && f.type !== "checkbox");
   if (e.key === "Escape") return document.activeElement.blur();
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
   const act = {a: addFromSelection, n: () => save([]), s: () => save(rowsFor(post())), u: nextUnlabeled,
@@ -182,6 +212,13 @@ document.addEventListener("keydown", e => {
 
 fetch("/api/posts").then(r => r.json()).then(data => {
   ({posts, labels, topics, stances, genders} = data);
+  for (const t of topics) {
+    const label = document.createElement("label"), box = document.createElement("input");
+    box.type = "checkbox"; box.value = t; label.append(box, " " + t); $("topics").append(label);
+  }
+  for (const o of ["", ...stances]) {
+    const opt = document.createElement("option"); opt.value = o; opt.textContent = o || "stance…"; $("addStance").append(opt);
+  }
   const first = posts.findIndex(p => !labels[p.key]);
   go(first < 0 ? 0 : first);
 });

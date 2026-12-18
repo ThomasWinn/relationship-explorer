@@ -26,7 +26,7 @@ from relationship_explorer.extraction_eval import EVAL_DIR
 from relationship_explorer.schema import ExtractedPreference, Gender, Stance, Topic
 from relationship_explorer.storage import read_jsonl
 
-PROMPT_NAME = "v1"
+PROMPT_NAME = "v2"
 BATCH_SIZE = 20
 MAX_TOKENS = 16000
 EFFORT = "low"
@@ -45,7 +45,8 @@ A YouTube post's video attribute is the title of the video it comments on. Use i
 
 Return one result per post id, in the order given, with an empty list when a post states no preference. For each \
 preference give:
-- quote: the shortest exact words from the post that carry it, copied character for character;
+- quote: the shortest complete thought from the post that shows it, usually the whole sentence, copied character \
+for character. Rows from one sentence share it;
 - topic and stance, as the guide defines them;
 - dealbreaker: true or false for wants and avoids, null for indifferent and claims;
 - speaker_gender and speaker_age: only when the post states them about the speaker, otherwise null.
