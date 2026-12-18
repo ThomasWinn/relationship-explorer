@@ -23,6 +23,8 @@ def test_partly_wrong_and_missing_time():
     assert result.labeled_s == 100
     assert result.correct_s == 40 + 30
     assert result.correct_share == pytest.approx(0.7)
+    assert result.untranscribed_s == 20
+    assert result.transcribed_correct_share == pytest.approx(70 / 80)  # wrong speaker only, pauses aside
     assert result.median_split_offset_s == 10  # label split at 40, predicted split at 50
 
 

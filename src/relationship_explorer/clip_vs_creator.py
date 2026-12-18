@@ -31,11 +31,18 @@ class Span:
 class VideoScore:
     labeled_s: int
     correct_s: int
+    untranscribed_s: int  # labeled seconds no transcript segment covers, mostly pauses
     median_split_offset_s: float | None  # how far predicted role changes sit from labeled ones
 
     @property
     def correct_share(self) -> float:
         return self.correct_s / self.labeled_s if self.labeled_s else 0.0
+
+    @property
+    def transcribed_correct_share(self) -> float:
+        """Right role among the seconds the transcript covers: speaker mix-ups only, pauses aside."""
+        transcribed = self.labeled_s - self.untranscribed_s
+        return self.correct_s / transcribed if transcribed else 0.0
 
 
 def load_labels(path: Path = LABELS_PATH) -> dict[str, list[Span]]:
@@ -71,13 +78,16 @@ def _splits(spans: list[Span]) -> list[int]:
 
 
 def score_video(labels: list[Span], predicted: list[Span]) -> VideoScore:
-    labeled = correct = 0
+    labeled = correct = untranscribed = 0
     for span in labels:
         for second in range(span.start_s, span.end_s):
+            role = _role_at(predicted, second)
             labeled += 1
-            correct += _role_at(predicted, second) == span.role
+            correct += role == span.role
+            untranscribed += role is None
     label_splits, predicted_splits = _splits(labels), _splits(predicted)
     offset = None
     if label_splits and predicted_splits:
         offset = statistics.median(min(abs(s - p) for p in predicted_splits) for s in label_splits)
-    return VideoScore(labeled_s=labeled, correct_s=correct, median_split_offset_s=offset)
+    return VideoScore(labeled_s=labeled, correct_s=correct, untranscribed_s=untranscribed,
+                      median_split_offset_s=offset)

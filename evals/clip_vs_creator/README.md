@@ -67,4 +67,20 @@ commit that says why, so score changes over time stay explainable.
 
 `uv run pytest tests/test_labels.py` checks the file's format, and
 `uv run python scripts/score_clip_vs_creator.py` scores each model's
-transcripts against it.
+transcripts against it. Per model it prints:
+
+- **right:** the share of labeled seconds given the right role. Seconds the
+  transcript leaves out, mostly pauses, count as wrong.
+- **when transcribed:** the same, counting only the seconds the transcript
+  covers, so it measures speaker mix-ups alone.
+- **untranscribed:** the share of labeled seconds it left out.
+- **split offset:** the median distance between its speaker changes and yours.
+
+To try another model on the labeled part only, for a fraction of the cost:
+
+```bash
+uv run python scripts/transcribe_videos.py --model <model id> --labeled --first-minutes 10
+uv run python scripts/score_clip_vs_creator.py
+```
+
+Results so far are in DESIGN.md, under the transcription model record.
