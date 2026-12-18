@@ -9,6 +9,7 @@ measures the model against people, not against another model.
 | `sample.jsonl` | The 150 posts: a key per post (a hash of its `post_id`), its platform, whether the keyword filter flagged it, its split and its weight. No post text. |
 | `labels.jsonl` | The hand labels, one row per post. No post text: quotes are character offsets. |
 | `README.md` | This file, and the labeling guide below. The extraction prompt is built from the guide, so people and models follow the same rules. |
+| `label.html` | The labeling page, served by `scripts/label_extraction_server.py`. |
 
 ## How the 150 posts were drawn
 
@@ -31,6 +32,26 @@ describe every post. Unweighted scores describe the sample.
 Prompt work reads only the 50 tuning posts. 2 of the test posts were read in an
 earlier draw that was discarded, while this guide was being written. Both state no
 preference, and neither is used as an example here.
+
+## How to label
+
+```
+uv run python scripts/label_extraction_server.py
+```
+
+Open http://127.0.0.1:8001. The server reads post text from the local DB and listens
+on this machine only. Every save rewrites `labels.jsonl`, so you can stop at any time
+and pick up where you left off.
+
+1. **The 50 tuning posts come first, with Sonnet's draft labels.** Check every row:
+   fix it, delete it with ×, or add what it missed. Then save.
+2. **The 100 test posts open empty.** Label them yourself, so the score measures
+   models against you rather than against a model.
+
+To add a row, select the quote's words in the post, press `a`, then pick a topic and
+stance. `n` saves "no preference" and moves on, `s` saves and moves on, `←` and `→`
+move without saving (edits stay until you save), and `u` jumps to the next unlabeled
+post. In a dropdown, `Esc` gives the keys back, and `⌘↵` saves from anywhere.
 
 ## Labeling guide
 

@@ -1,11 +1,19 @@
+import json
 from collections import Counter
 
 import duckdb
 import pytest
 
 from relationship_explorer.db import create_tables, insert_rows
-from relationship_explorer.extraction_eval import flagged, post_key, sample
+from relationship_explorer.extraction_eval import (
+    check_label,
+    flagged,
+    post_key,
+    sample,
+    save_label,
+)
 from relationship_explorer.schema import Post
+from relationship_explorer.storage import read_jsonl
 
 DID = "did:plc:abc"
 FETCHED = "2026-12-15T09:00:00+00:00"
@@ -67,3 +75,39 @@ def test_weights_stand_for_every_post(con):
 def test_sample_is_the_same_every_run_for_a_seed(con):
     assert sample(con, n=150, n_tune=50) == sample(con, n=150, n_tune=50)
     assert sample(con, n=150, n_tune=50, seed="other") != sample(con, n=150, n_tune=50)
+
+
+TEXT = "As a 31F I need a man who's at least 6ft."
+
+
+def test_label_keeps_offsets_not_text():
+    row = check_label("k1", "tune", [{"topic": "height", "stance": "wants", "dealbreaker": True,
+                                      "speaker_gender": "woman", "speaker_age": 31, "start": 9, "end": 40}], TEXT)
+    assert row["preferences"] == [{"topic": "height", "stance": "wants", "dealbreaker": True,
+                                   "speaker_gender": "woman", "speaker_age": 31, "start": 9, "end": 40}]
+    assert "6ft" not in json.dumps(row)
+
+
+@pytest.mark.parametrize("bad", [
+    {"topic": "zodiac", "stance": "wants", "start": 9, "end": 40},
+    {"topic": "height", "stance": "wants", "start": 9, "end": 400},
+    {"topic": "height", "stance": "wants", "start": 20, "end": 20},
+])
+def test_bad_label_rows_are_refused(bad):
+    with pytest.raises(ValueError):
+        check_label("k1", "tune", [bad], TEXT)
+
+
+def test_claims_lose_their_dealbreaker():
+    row = check_label("k1", "tune", [{"topic": "height", "stance": "claims", "dealbreaker": True,
+                                      "start": 9, "end": 40}], TEXT)
+    assert row["preferences"][0]["dealbreaker"] is None
+
+
+def test_saving_a_label_replaces_that_post_only(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    order = {"k1": 0, "k2": 1}
+    save_label({"key": "k2", "split": "test", "preferences": []}, path, order)
+    save_label({"key": "k1", "split": "tune", "preferences": []}, path, order)
+    save_label({"key": "k1", "split": "tune", "preferences": [{"topic": "height"}]}, path, order)
+    assert [(r["key"], len(r["preferences"])) for r in read_jsonl(path)] == [("k1", 1), ("k2", 0)]

@@ -7,13 +7,17 @@ the author's DID and this directory goes public.
 import hashlib
 import re
 from collections import defaultdict
+from datetime import UTC, datetime
+from pathlib import Path
 
 import duckdb
 
-from relationship_explorer.storage import REPO_ROOT
+from relationship_explorer.schema import ExtractedPreference
+from relationship_explorer.storage import REPO_ROOT, read_jsonl, write_jsonl
 
 EVAL_DIR = REPO_ROOT / "evals" / "extraction"
 SAMPLE_PATH = EVAL_DIR / "sample.jsonl"
+LABELS_PATH = EVAL_DIR / "labels.jsonl"
 SEED = "week3-enriched"
 
 # Words that make a post likely to state a preference. Only about 1 random post in 8
@@ -77,3 +81,27 @@ def sample(con: duckdb.DuckDBPyConnection, n: int = 150, n_tune: int = 50, seed:
                              "split": split, "weight": round(len(strata[stratum]) / k, 2)})
     # Tune posts first, since they're labeled first; within a split, mixed by key so groups don't cluster.
     return sorted(rows, key=lambda r: (r["split"] != "tune", r["key"]))
+
+
+def check_label(key: str, split: str, preferences: list[dict], text: str) -> dict:
+    """A post's hand label as stored: each quote as offsets into the text, never the text itself.
+
+    Raises ValueError for an unknown topic or stance, or offsets outside the post.
+    """
+    rows = []
+    for p in preferences:
+        start, end = int(p["start"]), int(p["end"])
+        if not 0 <= start < end <= len(text):
+            raise ValueError(f"quote offsets {start}-{end} fall outside the post")
+        fields = {k: p.get(k) for k in ("topic", "stance", "dealbreaker", "speaker_gender", "speaker_age")}
+        pref = ExtractedPreference.model_validate({**fields, "quote": text[start:end]}).model_dump(mode="json")
+        del pref["quote"]
+        rows.append({**pref, "start": start, "end": end})
+    return {"key": key, "split": split, "preferences": rows, "labeled_at": datetime.now(UTC).isoformat()}
+
+
+def save_label(row: dict, path: Path = LABELS_PATH, order: dict[str, int] | None = None) -> None:
+    """Add or replace one post's label, keeping the file in sample order."""
+    rows = {r["key"]: r for r in read_jsonl(path)} if path.exists() else {}
+    rows[row["key"]] = row
+    write_jsonl(path, sorted(rows.values(), key=lambda r: (order or {}).get(r["key"], len(rows))))

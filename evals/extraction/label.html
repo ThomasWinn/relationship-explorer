@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Extraction labels</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 24px; color: #1f2328; display: grid; grid-template-columns: 760px 1fr; gap: 32px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .note { color: #57606a; font-size: 13px; }
+  .badge { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 4px; background: #e5e7eb; }
+  .badge.tune { background: #dbeafe; } .badge.test { background: #fde68a; }
+  #video { color: #57606a; margin: 10px 0 6px; }
+  #text { white-space: pre-wrap; font-size: 17px; line-height: 1.55; border: 1px solid #d0d7de; border-radius: 6px; padding: 14px 16px; min-height: 60px; }
+  mark { background: #fde68a; border-radius: 2px; } mark.many { background: #fbbf24; }
+  mark[data-n]::after { content: attr(data-n); font-size: 10px; vertical-align: super; color: #9a6700; margin-left: 1px; }
+  #state { margin: 10px 0; font-weight: 600; } .saved { color: #1a7f37; } .unsaved { color: #9a6700; } .draft { color: #0969da; }
+  table { border-collapse: collapse; width: 100%; margin-top: 6px; } td { padding: 4px 8px 4px 0; vertical-align: middle; }
+  td.q { max-width: 230px; font-size: 13px; color: #57606a; }
+  select, input { font: inherit; padding: 3px; } input[type=number] { width: 56px; }
+  button { font: inherit; padding: 4px 12px; cursor: pointer; }
+  button.x { border: none; background: none; color: #6b7280; padding: 0 4px; }
+  #error { color: #cf222e; min-height: 20px; }
+  kbd { border: 1px solid #c8ccd1; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 13px ui-monospace, monospace; }
+  .side p { margin: 0 0 10px; } .side ul { margin: 4px 0 12px; padding-left: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Extraction labels <span id="badge" class="badge"></span> <span id="platform" class="badge"></span></h1>
+  <div class="note" id="progress"></div>
+  <div id="video"></div>
+  <div id="text"></div>
+  <div id="state"></div>
+  <table><tbody id="rows"></tbody></table>
+  <p>
+    <button id="add">Add from selection <kbd>a</kbd></button>
+    <button id="none">No preference <kbd>n</kbd></button>
+    <button id="save">Save &amp; next <kbd>s</kbd></button>
+    <button id="prev">← Back</button> <button id="next">Skip →</button>
+  </p>
+  <div id="error"></div>
+</main>
+<aside class="side note">
+  <p><b>How:</b> select the quote's words in the post, press <kbd>a</kbd>, then pick topic and stance.
+    <kbd>Esc</kbd> leaves a dropdown so the keys work again. <kbd>⌘</kbd><kbd>↵</kbd> saves from anywhere.</p>
+  <p><kbd>a</kbd> add · <kbd>n</kbd> no preference (saves) · <kbd>s</kbd> save &amp; next · <kbd>←</kbd> <kbd>→</kbd> move ·
+    <kbd>u</kbd> next unlabeled</p>
+  <p><b>Stance:</b></p>
+  <ul>
+    <li><b>wants</b>: their own, said positively ("has to be tall")</li>
+    <li><b>avoids</b>: their own, said negatively ("no short guys")</li>
+    <li><b>indifferent</b>: "doesn't matter to me"</li>
+    <li><b>claims</b>: what others want or do, incl. someone in the video</li>
+  </ul>
+  <p><b>Dealbreaker</b> (wants/avoids): yes for must, only, never, won't, no X; no for prefer, ideally, bonus, plain "I want".</p>
+  <p><b>Gender, age:</b> only when the post says them about the speaker.</p>
+  <p><b>None:</b> reactions, agreement, questions, descriptions, dating words used outside dating.</p>
+  <p><a href="/guide" target="_blank">Full guide</a>. Tuning posts open with a model's draft: check every row.
+    Test posts open empty: label them yourself.</p>
+</aside>
+<script>
+const $ = id => document.getElementById(id);
+let posts = [], labels = {}, topics = [], stances = [], genders = [], i = 0;
+const working = {};  // edits not yet saved, by post key; kept while moving between posts
+
+// The server counts offsets in code points, as Python does; JavaScript strings count UTF-16 units.
+const toU16 = (text, cp) => { let u = 0, n = 0; for (const ch of text) { if (n++ === cp) return u; u += ch.length; } return u; };
+const toCp = (text, u) => [...text.slice(0, u)].length;
+
+const post = () => posts[i];
+function rowsFor(p) {
+  if (working[p.key]) return working[p.key];
+  if (labels[p.key]) return labels[p.key].preferences.map(r => ({...r}));
+  return p.draft.map(r => ({...r}));
+}
+function stateOf(p) {
+  if (working[p.key]) return ["unsaved", "Unsaved changes"];
+  if (labels[p.key]) return ["saved", labels[p.key].preferences.length ? "Saved" : "Saved: no preference"];
+  if (p.draft.length) return ["draft", "Draft from a model: check every row, then save"];
+  return ["", p.split === "tune" ? "Not labeled (the model found nothing)" : "Not labeled"];
+}
+function edit(fn) { const rows = rowsFor(post()).map(r => ({...r})); fn(rows); working[post().key] = rows; render(); }
+
+function renderText(p, rows) {
+  const el = $("text"); el.textContent = "";
+  const spans = rows.map((r, n) => [toU16(p.text, r.start), toU16(p.text, r.end), n + 1]);
+  const cuts = [...new Set([0, p.text.length, ...spans.flatMap(s => [s[0], s[1]])])].sort((a, b) => a - b);
+  for (let c = 0; c < cuts.length - 1; c++) {
+    const [a, b] = [cuts[c], cuts[c + 1]], over = spans.filter(s => s[0] <= a && b <= s[1]);
+    const piece = document.createTextNode(p.text.slice(a, b));
+    if (!over.length) { el.appendChild(piece); continue; }
+    const m = document.createElement("mark"); if (over.length > 1) m.className = "many";
+    // Row numbers are drawn by CSS, so they never become part of the text a selection measures.
+    const ends = spans.filter(s => s[1] === b).map(s => s[2]);
+    if (ends.length) m.dataset.n = ends.join(",");
+    m.appendChild(piece); el.appendChild(m);
+  }
+}
+
+function select(options, value, blank, onchange) {
+  const s = document.createElement("select");
+  for (const o of [blank, ...options]) {
+    const opt = document.createElement("option"); opt.value = o === blank ? "" : o; opt.textContent = o; s.appendChild(opt);
+  }
+  s.value = value ?? ""; s.onchange = () => onchange(s.value || null); return s;
+}
+
+function render() {
+  const p = post(), rows = rowsFor(p), [cls, msg] = stateOf(p);
+  const done = split => posts.filter(q => q.split === split && labels[q.key]).length;
+  const all = split => posts.filter(q => q.split === split).length;
+  $("badge").textContent = p.split; $("badge").className = "badge " + p.split; $("platform").textContent = p.platform;
+  $("progress").textContent = `Post ${i + 1} of ${posts.length} · labeled: tune ${done("tune")}/${all("tune")}, ` +
+    `test ${done("test")}/${all("test")}`;
+  $("video").textContent = p.video ? "Video: " + p.video : "";
+  renderText(p, rows);
+  $("state").textContent = msg; $("state").className = cls;
+  const body = $("rows"); body.textContent = "";
+  rows.forEach((r, n) => {
+    const tr = document.createElement("tr"), cell = el => { const td = document.createElement("td"); td.append(el); tr.append(td); return td; };
+    cell(String(n + 1));
+    const q = cell([...p.text].slice(r.start, r.end).join("")); q.className = "q";
+    cell(select(topics, r.topic, "topic…", v => edit(rs => { rs[n].topic = v; })));
+    cell(select(stances, r.stance, "stance…", v => edit(rs => {
+      rs[n].stance = v; if (v === "indifferent" || v === "claims") rs[n].dealbreaker = null;
+    })));
+    const db = select(["yes", "no"], r.dealbreaker === true ? "yes" : r.dealbreaker === false ? "no" : "", "dealbreaker?",
+      v => edit(rs => { rs[n].dealbreaker = v === "yes" ? true : v === "no" ? false : null; }));
+    db.disabled = r.stance === "indifferent" || r.stance === "claims"; cell(db);
+    cell(select(genders, r.speaker_gender, "gender —", v => edit(rs => { rs[n].speaker_gender = v; })));
+    const age = document.createElement("input"); age.type = "number"; age.placeholder = "age"; age.value = r.speaker_age ?? "";
+    age.onchange = () => edit(rs => { rs[n].speaker_age = age.value ? Number(age.value) : null; }); cell(age);
+    const x = document.createElement("button"); x.className = "x"; x.textContent = "×"; x.title = "Remove";
+    x.onclick = () => edit(rs => { rs.splice(n, 1); }); cell(x);
+    body.append(tr);
+  });
+}
+
+function addFromSelection() {
+  const sel = window.getSelection(), p = post(), el = $("text");
+  if (!sel.rangeCount || sel.isCollapsed) return $("error").textContent = "Select the quote's words in the post first.";
+  const r = sel.getRangeAt(0);
+  if (!el.contains(r.startContainer) || !el.contains(r.endContainer)) return $("error").textContent = "Select words inside the post.";
+  const pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
+  let a = pre.toString().length, b = a + r.toString().length;
+  while (a < b && /\s/.test(p.text[a])) a++;
+  while (b > a && /\s/.test(p.text[b - 1])) b--;
+  if (a >= b) return;
+  sel.removeAllRanges(); $("error").textContent = "";
+  edit(rs => rs.push({topic: null, stance: null, dealbreaker: null, speaker_gender: null, speaker_age: null,
+                      start: toCp(p.text, a), end: toCp(p.text, b)}));
+  $("rows").lastElementChild.querySelector("select").focus();
+}
+
+async function save(rows) {
+  const p = post();
+  if (rows.some(r => !r.topic || !r.stance)) return $("error").textContent = "Every row needs a topic and a stance.";
+  const res = await fetch("/api/labels", {method: "POST", headers: {"Content-Type": "application/json"},
+                                          body: JSON.stringify({key: p.key, preferences: rows})});
+  const data = await res.json();
+  if (!res.ok) return $("error").textContent = "Not saved: " + data.error;
+  labels[p.key] = data; delete working[p.key]; $("error").textContent = "";
+  go(i + 1);
+}
+function go(n) { i = Math.max(0, Math.min(posts.length - 1, n)); $("error").textContent = ""; render(); }
+function nextUnlabeled() { const n = posts.findIndex((p, k) => k > i && !labels[p.key]); go(n < 0 ? posts.findIndex(p => !labels[p.key]) : n); }
+
+$("add").onclick = addFromSelection;
+$("none").onclick = () => save([]);
+$("save").onclick = () => save(rowsFor(post()));
+$("prev").onclick = () => go(i - 1);
+$("next").onclick = () => go(i + 1);
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); return save(rowsFor(post())); }
+  const typing = ["SELECT", "INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
+  if (e.key === "Escape") return document.activeElement.blur();
+  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  const act = {a: addFromSelection, n: () => save([]), s: () => save(rowsFor(post())), u: nextUnlabeled,
+               ArrowLeft: () => go(i - 1), ArrowRight: () => go(i + 1)}[e.key];
+  if (act) { e.preventDefault(); act(); }
+});
+
+fetch("/api/posts").then(r => r.json()).then(data => {
+  ({posts, labels, topics, stances, genders} = data);
+  const first = posts.findIndex(p => !labels[p.key]);
+  go(first < 0 ? 0 : first);
+});
+</script>
+</body>
+</html>
