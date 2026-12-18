@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Rebuild the posts and videos tables from the raw files, and the private transcript table.
+"""Rebuild every table from the saved files, and the private transcript table.
 
-Reads data/raw/ (YouTube and Bluesky), data/processed/webis_dating.parquet if it
-exists, and data/private/transcripts/. Writes data/processed/explorer.duckdb
-(posts, videos; preferences is left alone) and data/private/transcripts.duckdb.
-Safe to rerun at any time.
+Reads data/raw/ (YouTube, Bluesky, Reddit), data/processed/webis_dating.parquet
+if it exists, the full extraction runs in data/processed/extractions/, the
+embeddings in data/processed/embeddings/, and data/private/transcripts/. Writes
+data/processed/explorer.duckdb (posts, videos, preferences, post_embeddings) and
+data/private/transcripts.duckdb. Safe to rerun at any time.
 
 Usage:
     uv run python scripts/build_db.py
@@ -29,6 +30,10 @@ def main() -> None:
         print(f"  {platform:8} {channel[:30]:30} {n:>8,}")
     print(f"  posts in all: {sum(counts['posts'].values()):,}  (skipped with no text: {counts['skipped']}, "
           f"Reddit duplicates dropped: {counts['duplicates']:,})")
+    unlinked = f" ({counts['preferences_unlinked']} left out: post no longer collected)" \
+        if counts["preferences_unlinked"] else ""
+    print(f"  preferences: {counts['preferences']:,}{unlinked}")
+    print(f"  post embeddings: {counts['embeddings']:,}")
     print(f"{PRIVATE_DB_PATH}\n  transcript segments: {counts['transcript_segments']:,}")
 
 

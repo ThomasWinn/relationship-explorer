@@ -7,11 +7,11 @@ import duckdb
 from pydantic import BaseModel
 
 from relationship_explorer.schema import (
+    Gender,
     Platform,
     Preference,
     Role,
     Stance,
-    Strength,
     Topic,
     VideoKind,
 )
@@ -24,13 +24,27 @@ def _one_of(column: str, enum: type[StrEnum]) -> str:
 
 PREFERENCES_DDL = f"""
 CREATE TABLE IF NOT EXISTS preferences (
+    post_id        VARCHAR NOT NULL,
+    model          VARCHAR NOT NULL,
+    prompt_version VARCHAR NOT NULL,
     topic          VARCHAR NOT NULL {_one_of("topic", Topic)},
     stance         VARCHAR NOT NULL {_one_of("stance", Stance)},
-    strength       VARCHAR {_one_of("strength", Strength)},
-    speaker_gender VARCHAR,
+    dealbreaker    BOOLEAN,
+    speaker_gender VARCHAR {_one_of("speaker_gender", Gender)},
     speaker_age    INTEGER,
     quote          VARCHAR NOT NULL,
     source_url     VARCHAR NOT NULL
+)
+"""
+
+EMBEDDING_DIM = 384  # BAAI/bge-small-en-v1.5
+
+POST_EMBEDDINGS_DDL = f"""
+CREATE TABLE IF NOT EXISTS post_embeddings (
+    post_id   VARCHAR NOT NULL,
+    model     VARCHAR NOT NULL,
+    embedding FLOAT[{EMBEDDING_DIM}] NOT NULL,
+    PRIMARY KEY (post_id, model)
 )
 """
 
@@ -83,6 +97,7 @@ def create_tables(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(PREFERENCES_DDL)
     con.execute(POSTS_DDL)
     con.execute(VIDEOS_DDL)
+    con.execute(POST_EMBEDDINGS_DDL)
 
 
 def insert_preference(con: duckdb.DuckDBPyConnection, pref: Preference) -> None:

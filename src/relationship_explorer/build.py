@@ -1,9 +1,11 @@
-"""Build the DuckDB tables from the raw files the fetchers saved.
+"""Build the DuckDB tables from the files the fetchers, extractor and embedder saved.
 
-posts and videos are dropped and rebuilt from scratch every run, so the tables
-always match the raw files; preferences is left alone. post_id is derived from
-each platform's own id, so a preference still points at its post after a
-rebuild. Transcripts go to a separate private DB file.
+Every table is dropped and rebuilt from scratch on each run, so the tables
+always match the files: posts and videos from data/raw/, preferences from the
+full extraction runs in data/processed/extractions/, and post_embeddings from
+data/processed/embeddings/. post_id is derived from each platform's own id, so
+a preference still points at its post after a rebuild. Transcripts go to a
+separate private DB file.
 """
 
 import json
@@ -16,8 +18,13 @@ import duckdb
 from pydantic import ValidationError
 
 from relationship_explorer import bluesky, reddit, youtube
-from relationship_explorer.db import TRANSCRIPT_SEGMENTS_DDL, create_tables, insert_rows
-from relationship_explorer.schema import Post
+from relationship_explorer.db import (
+    EMBEDDING_DIM,
+    TRANSCRIPT_SEGMENTS_DDL,
+    create_tables,
+    insert_rows,
+)
+from relationship_explorer.schema import Post, Preference
 from relationship_explorer.storage import (
     PRIVATE_DIR,
     PROCESSED_DIR,
@@ -29,6 +36,8 @@ DB_PATH = PROCESSED_DIR / "explorer.duckdb"
 WEBIS_PATH = PROCESSED_DIR / "webis_dating.parquet"
 TRANSCRIPTS_DIR = PRIVATE_DIR / "transcripts"
 PRIVATE_DB_PATH = PRIVATE_DIR / "transcripts.duckdb"
+EXTRACTIONS_DIR = PROCESSED_DIR / "extractions"
+EMBEDDINGS_DIR = PROCESSED_DIR / "embeddings"
 
 # Reddit posts: title, the post text, and the author's own TL;DR, as one text.
 # Only submissions (t3_ ids) get a link; a comment's needs its thread id, which Webis lacks.
@@ -121,12 +130,54 @@ def _transcripts(transcripts_dir: Path, private_db_path: Path) -> int:
     return len(rows)
 
 
+def _preferences(con: duckdb.DuckDBPyConnection, extractions_dir: Path) -> tuple[int, int]:
+    """Load full runs (<model>/<prompt_version>/all/*.jsonl); runs on the labeled sample are only scored.
+
+    Returns (loaded, unlinked): a preference whose post is no longer collected has no link, so it's left out.
+    """
+    records = {}
+    for path in sorted(extractions_dir.glob("*/*/all/*.jsonl")):
+        for r in read_jsonl(path):
+            records[(r["post_id"], r["model"], r["prompt_version"])] = r  # a rerun replaces, never doubles
+    if not records:
+        return 0, 0
+    post_ids = sorted({post_id for post_id, _, _ in records})
+    urls = dict(con.execute(
+        "SELECT post_id, url FROM posts WHERE url IS NOT NULL AND post_id IN (SELECT unnest(?::VARCHAR[]))",
+        [post_ids],
+    ).fetchall())
+    prefs, unlinked = [], 0
+    for r in records.values():
+        url = urls.get(r["post_id"])
+        for p in r["preferences"]:
+            if url is None:
+                unlinked += 1
+                continue
+            prefs.append(Preference(**p, post_id=r["post_id"], model=r["model"],
+                                    prompt_version=r["prompt_version"], source_url=url))
+    return insert_rows(con, "preferences", prefs), unlinked
+
+
+def _embeddings(con: duckdb.DuckDBPyConnection, embeddings_dir: Path) -> int:
+    """Load <model>.parquet files of (post_id, embedding) for posts still collected."""
+    loaded = 0
+    for path in sorted(embeddings_dir.glob("*.parquet")):
+        loaded += con.execute(
+            f"INSERT INTO post_embeddings SELECT post_id, ?, embedding::FLOAT[{EMBEDDING_DIM}] "
+            "FROM read_parquet(?) WHERE post_id IN (SELECT post_id FROM posts)",
+            [path.stem, str(path)],
+        ).fetchone()[0]
+    return loaded
+
+
 def build(
     raw_dir: Path = RAW_DIR,
     db_path: Path = DB_PATH,
     webis_path: Path = WEBIS_PATH,
     transcripts_dir: Path = TRANSCRIPTS_DIR,
     private_db_path: Path = PRIVATE_DB_PATH,
+    extractions_dir: Path = EXTRACTIONS_DIR,
+    embeddings_dir: Path = EMBEDDINGS_DIR,
 ) -> dict:
     skipped: Counter = Counter()
     videos, youtube_posts = _youtube(raw_dir, skipped)
@@ -135,8 +186,8 @@ def build(
 
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(db_path)) as con:
-        con.execute("DROP TABLE IF EXISTS posts")
-        con.execute("DROP TABLE IF EXISTS videos")
+        for table in ("posts", "videos", "preferences", "post_embeddings"):
+            con.execute(f"DROP TABLE IF EXISTS {table}")
         create_tables(con)
         insert_rows(con, "videos", videos)
         insert_rows(con, "posts", youtube_posts + bluesky_posts + reddit_posts)
@@ -144,6 +195,8 @@ def build(
             mtime = datetime.fromtimestamp(os.path.getmtime(webis_path), UTC).isoformat()
             con.execute(WEBIS_INSERT, [mtime, str(webis_path)])
         duplicates = con.execute(REDDIT_DEDUPE).fetchone()[0]
+        preferences, unlinked = _preferences(con, extractions_dir)
+        embeddings = _embeddings(con, embeddings_dir)
         by_platform = dict(con.execute("SELECT platform, count(*) FROM posts GROUP BY platform").fetchall())
 
     return {
@@ -151,5 +204,8 @@ def build(
         "posts": by_platform,
         "skipped": sum(skipped.values()),
         "duplicates": duplicates,
+        "preferences": preferences,
+        "preferences_unlinked": unlinked,
+        "embeddings": embeddings,
         "transcript_segments": _transcripts(transcripts_dir, private_db_path),
     }

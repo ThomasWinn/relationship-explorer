@@ -1,4 +1,4 @@
-"""Schemas: raw posts and videos as collected, and preference v0 extracted from them."""
+"""Schemas: raw posts and videos as collected, and preferences (v1) extracted from them."""
 
 from datetime import datetime
 from enum import StrEnum
@@ -86,21 +86,39 @@ class Stance(StrEnum):
     CLAIMS = "claims"
 
 
-class Strength(StrEnum):
-    MUST_HAVE = "must_have"
-    NICE_TO_HAVE = "nice_to_have"
+class Gender(StrEnum):
+    WOMAN = "woman"
+    MAN = "man"
+    NONBINARY = "nonbinary"
 
 
-class Preference(BaseModel):
+class ExtractedPreference(BaseModel):
+    """One preference or claim a model pulls out of a post."""
+
     model_config = ConfigDict(extra="forbid")
 
     topic: Topic
     stance: Stance
-    # Set for wants and avoids; claims usually leave it empty.
-    strength: Strength | None = None
-    # Only if the speaker states them.
-    speaker_gender: str | None = None
-    speaker_age: int | None = None
-    # The exact text from the post.
+    # Wants and avoids: true for a deal-breaker ("I won't date a guy under 6ft"),
+    # false for a softer wish ("taller is a bonus"). Claims describe other people, so none.
+    dealbreaker: bool | None = None
+    # Only if the speaker states them ("as a 28F..."), never guessed.
+    speaker_gender: Gender | None = None
+    speaker_age: int | None = Field(default=None, ge=13, le=100)
+    # The exact words from the post.
     quote: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _claims_have_no_dealbreaker(self) -> "ExtractedPreference":
+        if self.stance == Stance.CLAIMS:
+            self.dealbreaker = None
+        return self
+
+
+class Preference(ExtractedPreference):
+    """A stored preference: what was extracted, from which post, by which model and prompt."""
+
+    post_id: str
+    model: str
+    prompt_version: str
     source_url: HttpUrl

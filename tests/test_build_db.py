@@ -5,8 +5,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from relationship_explorer.build import build
-from relationship_explorer.db import create_tables, insert_preference
-from relationship_explorer.schema import Preference
+from relationship_explorer.db import EMBEDDING_DIM
 
 FETCHED = "2026-12-15T09:00:00+00:00"
 DID = "did:plc:abc"
@@ -89,6 +88,36 @@ def make_transcript(tmp_path):
     return path.parent.parent
 
 
+def extraction(post_id, preferences):
+    return {"post_id": post_id, "model": "claude-haiku-5-5", "prompt_version": "v1",
+            "extracted_at": FETCHED, "preferences": preferences}
+
+
+TALL = {"topic": "height", "stance": "claims", "quote": "Height is overrated."}
+
+
+def make_extractions(tmp_path):
+    root = tmp_path / "extractions"
+    write(root / "claude-haiku-5-5" / "v1" / "all" / "batch-0001.jsonl", [
+        extraction("youtube:c1", [TALL]),
+        extraction(f"bluesky:at://{DID}/app.bsky.feed.post/a", []),  # nothing stated
+        extraction("youtube:gone", [TALL]),  # its post is no longer collected
+    ])
+    # Runs on the labeled sample are for scoring, never loaded.
+    write(root / "claude-haiku-5-5" / "v1" / "test" / "batch-0001.jsonl", [extraction("youtube:c1", [TALL])])
+    return root
+
+
+def make_embeddings(tmp_path):
+    path = tmp_path / "embeddings" / "bge-small-en-v1.5.parquet"
+    path.parent.mkdir(parents=True)
+    pq.write_table(pa.Table.from_pylist([
+        {"post_id": "youtube:c1", "embedding": [0.1] * EMBEDDING_DIM},
+        {"post_id": "youtube:gone", "embedding": [0.2] * EMBEDDING_DIM},
+    ]), path)
+    return path.parent
+
+
 def run(tmp_path, **overrides):
     paths = {
         "raw_dir": make_raw(tmp_path),
@@ -96,6 +125,8 @@ def run(tmp_path, **overrides):
         "webis_path": tmp_path / "missing.parquet",
         "transcripts_dir": tmp_path / "private" / "transcripts",
         "private_db_path": tmp_path / "private" / "transcripts.duckdb",
+        "extractions_dir": tmp_path / "no-extractions",
+        "embeddings_dir": tmp_path / "no-embeddings",
     }
     return build(**{**paths, **overrides})
 
@@ -126,17 +157,28 @@ def test_loads_webis_when_present(tmp_path):
     ]
 
 
-def test_rebuild_keeps_preferences(tmp_path):
-    db_path = tmp_path / "explorer.duckdb"
-    con = duckdb.connect(str(db_path))
-    create_tables(con)
-    insert_preference(con, Preference(topic="height", stance="wants", quote="tall", source_url="https://x.com/1"))
-    con.close()
-    run(tmp_path)
-    run(tmp_path)
-    con = duckdb.connect(str(db_path))
-    assert con.execute("SELECT count(*) FROM preferences").fetchone() == (1,)
-    assert con.execute("SELECT count(*) FROM posts").fetchone() == (4,)
+def test_loads_preferences_from_full_runs_only(tmp_path):
+    extractions = make_extractions(tmp_path)
+    run(tmp_path, extractions_dir=extractions)
+    counts = run(tmp_path, extractions_dir=extractions)  # a rebuild doesn't duplicate them
+    assert counts["preferences"] == 1
+    assert counts["preferences_unlinked"] == 1  # youtube:gone has no post to link to
+    con = duckdb.connect(str(tmp_path / "explorer.duckdb"))
+    assert con.execute(
+        "SELECT post_id, model, prompt_version, topic, stance, dealbreaker, quote, source_url FROM preferences"
+    ).fetchall() == [
+        ("youtube:c1", "claude-haiku-5-5", "v1", "height", "claims", None, "Height is overrated.",
+         "https://www.youtube.com/watch?v=v1&lc=c1"),
+    ]
+
+
+def test_loads_embeddings_for_collected_posts(tmp_path):
+    counts = run(tmp_path, embeddings_dir=make_embeddings(tmp_path))
+    assert counts["embeddings"] == 1
+    con = duckdb.connect(str(tmp_path / "explorer.duckdb"))
+    assert con.execute("SELECT post_id, model, len(embedding) FROM post_embeddings").fetchall() == [
+        ("youtube:c1", "bge-small-en-v1.5", EMBEDDING_DIM),
+    ]
 
 
 def test_transcripts_go_to_the_private_db_only(tmp_path):
