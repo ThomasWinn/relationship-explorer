@@ -1,8 +1,8 @@
 # Data
 
-Raw and processed data are not in git. `data/raw/`, `data/processed/` and
-`data/private/` are gitignored; run the scripts below to build them on your
-machine. The lists that drive collection are committed: `subreddits.txt`,
+Raw and processed data are not in git. `data/raw/`, `data/processed/`,
+`data/private/` and `data/models/` are gitignored; run the scripts below to build
+them on your machine. The lists that drive collection are committed: `subreddits.txt`,
 `arctic_subreddits.txt`, `youtube_channels.txt`, `youtube_queries.txt`,
 `keywords.txt` and the picked videos in `videos.csv`.
 
@@ -15,12 +15,15 @@ uv run python scripts/shortlist_videos.py      # YouTube: candidates -> videos.c
 uv run python scripts/fetch_youtube.py         # YouTube: titles, descriptions, comments
 uv run python scripts/fetch_bluesky.py         # Bluesky: posts per keyword
 uv run python scripts/transcribe_videos.py     # Gemini transcripts (stops after --max-hours, default 7.5)
-uv run python scripts/build_db.py              # rebuild posts, videos and transcript tables
+uv run python scripts/build_db.py              # build posts and videos (later steps need them)
+uv run python scripts/extract_preferences.py --model claude-haiku-5-5 --set all   # preferences
+uv run python scripts/embed_posts.py           # embeddings for YouTube and Bluesky posts
+uv run python scripts/build_db.py              # rebuild, now with preferences and embeddings
 ```
 
-`build_db.py` writes `data/processed/explorer.duckdb` (`posts`, `videos`, and
-`preferences`, which it leaves alone) and `data/private/transcripts.duckdb`.
-It can be rerun at any time.
+`build_db.py` writes `data/processed/explorer.duckdb` (`posts`, `videos`,
+`preferences` and `post_embeddings`) and `data/private/transcripts.duckdb`. Every
+table is rebuilt from saved files, so it can be rerun at any time.
 
 ## Webis-TLDR-17 (Reddit posts)
 
@@ -157,3 +160,12 @@ requests went unanswered. On prepaid credit, the 50 picked videos (11.8 hours)
 cost about $7. Gemini refuses some videos with `RECITATION` when a
 word-for-word transcript would match text that already exists (big podcasts
 publish theirs); those are reported as failed and skipped.
+
+## Embeddings
+
+`scripts/embed_posts.py` embeds every YouTube comment and Bluesky post with
+`BAAI/bge-small-en-v1.5` through fastembed: 384 numbers per post that place it by
+meaning. The model (67 MB, MIT license) downloads from Hugging Face into
+`data/models/` on the first run. The 11,441 posts take about 30 seconds on an M4
+Max and make an 18.5 MB file, `data/processed/embeddings/bge-small-en-v1.5.parquet`,
+which `build_db.py` loads into `post_embeddings`.

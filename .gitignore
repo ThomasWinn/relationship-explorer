@@ -11,3 +11,4 @@ venv/
 data/raw/
 data/processed/
 data/private/
+data/models/

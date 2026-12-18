@@ -132,3 +132,14 @@ Each record says what was chosen, what was rejected, and the number or fact that
 - **Chose:** each split takes 70% of its posts from the 2,570 YouTube and Bluesky posts (22%) a keyword filter flags, and 30% from the rest, each post weighted by how many it stands for. See `evals/extraction/README.md`.
 - **Rejected:** a plain random draw. About 6 of 50 random posts stated a preference, so 100 test posts would have held about 12, too few to tell three models apart: each miss would move recall by about 8 points.
 - **Why the weights:** the filter misses some preferences and flags noise. In the first draw it caught 4 of the 6 preference posts, and it flagged "dealbreaker" in a post about a politician. Sampling both groups and weighting them keeps the score about all posts, not only the ones the filter likes.
+
+### Embeddings: bge-small-en-v1.5, run on the CPU (Dec 19, 2026; quality not yet measured)
+
+- **Chose:** `BAAI/bge-small-en-v1.5` through fastembed (ONNX, no PyTorch, 67 MB): 384 numbers per post. The deployed app will embed each question with the same model.
+- **Why small:** the app has to embed every visitor's question on Streamlit's free CPU, and storage grows with the numbers per post. All 533k posts would take about 0.8 GB at 384 numbers, against 2.2 GB at bge-large's 1,024.
+- **Rejected for now:** bge-large, for the storage and slower start. An embedding API, which would cost money and need a key for every question.
+- **Result:** the 11,441 YouTube and Bluesky posts took 31 seconds and make an 18.5 MB file.
+- **Spot check (4 questions, top 5 posts each):**
+  - The money and height questions mostly found posts on their topic: 4 and 3 of 5.
+  - "I won't date a single mom" and "my boyfriend still lives with his parents" matched surface words ("single", "my boyfriend") instead: 1 and 0 of 5. The second may simply have no matching posts among these 11,441.
+- **Still open:** whether a bigger model does better on a fixed set of questions, before week 4's agent relies on search. Questions that fit a topic can go through `preferences` instead.
