@@ -8,7 +8,7 @@ measures the model against people, not against another model.
 |---|---|
 | `sample.jsonl` | The 150 posts: a key per post (a hash of its `post_id`), its platform, whether the keyword filter flagged it, its split and its weight. No post text. |
 | `labels.jsonl` | The hand labels, one row per post. No post text: quotes are character offsets. |
-| `README.md` | This file, and the labeling guide below. The extraction prompt follows the same guide. |
+| `README.md` | This file, and the labeling guide below. The extraction prompt is built from the guide, so people and models follow the same rules. |
 
 ## How the 150 posts were drawn
 
@@ -96,9 +96,9 @@ they date: "my boyfriend" doesn't tell you the speaker is a woman. Gender is
 
 ### Quote
 
-Highlight the shortest exact words that carry the preference, usually one
-sentence or clause. Don't fix spelling or join pieces from different places. Two
-rows from one sentence can share a quote.
+The quote is the shortest exact words that carry the preference, usually one
+sentence or clause, copied as written: don't fix spelling or join pieces from
+different places. Two rows from one sentence can share a quote.
 
 ### One row per topic and stance
 
@@ -106,7 +106,7 @@ If a post makes the same point twice, keep one row with the clearest quote.
 
 ### No preference
 
-Mark the post "none" when it's:
+A post states no preference when it's:
 
 - a reaction, praise or an insult: "Love this channel", "She's delusional 😂";
 - agreement with nothing more: "Facts 💯", "He's so right";
@@ -152,7 +152,7 @@ This is one row: both halves are claims about height.
 
 **"This guy is so right 💯"**
 
-None.
+No preference.
 
 ## Label format
 
