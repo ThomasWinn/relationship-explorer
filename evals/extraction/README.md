@@ -48,8 +48,9 @@ and pick up where you left off.
 2. **The 100 test posts open empty.** Label them yourself, so the score measures
    models against you rather than against a model.
 
-To add a row, select the quote's words in the post, press `a`, then pick a topic and
-stance. `n` saves "no preference" and moves on, `s` saves and moves on, `←` and `→`
+Each card is one quote: fix its topics, stance and dealbreaker, or remove it. To add a
+quote, select the whole thought in the post (usually the sentence); a card appears, and
+you pick its topics and stance. `n` saves "no preference" and moves on, `s` saves and moves on, `←` and `→`
 move without saving (edits stay until you save), and `u` jumps to the next unlabeled
 post. In a dropdown, `Esc` gives the keys back, and `⌘↵` saves from anywhere.
 

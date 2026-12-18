@@ -23,8 +23,7 @@
   button { font: inherit; padding: 4px 12px; cursor: pointer; }
   button.x { border: none; background: none; color: #6b7280; padding: 0 4px; }
   #error { color: #cf222e; min-height: 20px; }
-  #adder { border: 1px solid #d0d7de; border-radius: 6px; padding: 10px 12px; margin-top: 12px; }
-  #picked { color: #57606a; font-size: 13px; }
+  #hint { color: #57606a; font-size: 13px; margin: 10px 0 0; }
   kbd { border: 1px solid #c8ccd1; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 13px ui-monospace, monospace; }
   .side p { margin: 0 0 10px; } .side ul { margin: 4px 0 12px; padding-left: 18px; }
 </style>
@@ -37,10 +36,7 @@
   <div id="text"></div>
   <div id="state"></div>
   <div id="rows"></div>
-  <div id="adder">
-    <span id="picked">Missed a quote? Select it in the post, then press <kbd>a</kbd>.</span>
-    <button id="add">Add quote <kbd>a</kbd></button>
-  </div>
+  <p id="hint">Missed a quote? Select it in the post and a card appears for it.</p>
   <p>
     <button id="none">No preference <kbd>n</kbd></button>
     <button id="save">Save &amp; next <kbd>s</kbd></button>
@@ -50,10 +46,10 @@
 </main>
 <aside class="side note">
   <p><b>How:</b> each card is one quote. Fix its topics, stance and dealbreaker, or remove it. To add a quote
-    the draft missed, select the whole thought in the post (usually the sentence) and press <kbd>a</kbd>, then fill in
-    its card.
+    the draft missed, select the whole thought in the post (usually the sentence): a card appears, and you fill it
+    in.
     <kbd>Esc</kbd> leaves a dropdown so the keys work again. <kbd>⌘</kbd><kbd>↵</kbd> saves from anywhere.</p>
-  <p><kbd>a</kbd> add · <kbd>n</kbd> no preference (saves) · <kbd>s</kbd> save &amp; next · <kbd>←</kbd> <kbd>→</kbd> move ·
+  <p><kbd>n</kbd> no preference (saves) · <kbd>s</kbd> save &amp; next · <kbd>←</kbd> <kbd>→</kbd> move ·
     <kbd>u</kbd> next unlabeled</p>
   <p><b>Stance:</b></p>
   <ul>
@@ -71,7 +67,6 @@
 <script>
 const $ = id => document.getElementById(id);
 let posts = [], labels = {}, topics = [], stances = [], genders = [], i = 0;
-let picked = null;  // the last words selected in the post, as [start, end] in UTF-16 units
 const working = {};  // edits not yet saved, by post key; kept while moving between posts
 
 // The server counts offsets in code points, as Python does; JavaScript strings count UTF-16 units.
@@ -181,33 +176,26 @@ function render() {
   });
 }
 
-// Remember the selection, so clicking the button (which can clear it) doesn't lose the words.
-document.addEventListener("selectionchange", () => {
-  const sel = window.getSelection(), el = $("text"), p = posts[i];
+// Selecting words in the post adds a card for them at once. A selection that runs past the
+// post's edge (dragging past the last word, triple-clicking a line) is clipped to the post.
+document.addEventListener("mouseup", () => setTimeout(addFromSelection, 0));
+function addFromSelection() {
+  const sel = window.getSelection(), el = $("text"), p = post();
   if (!p || !sel.rangeCount || sel.isCollapsed) return;
-  const r = sel.getRangeAt(0);
-  if (!el.contains(r.startContainer) || !el.contains(r.endContainer)) return;
-  const pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
-  let a = pre.toString().length, b = a + r.toString().length;
+  const r = sel.getRangeAt(0), all = document.createRange(); all.selectNodeContents(el);
+  if (!r.intersectsNode(el)) return;
+  const c = r.cloneRange();
+  if (r.compareBoundaryPoints(Range.START_TO_START, all) < 0) c.setStart(all.startContainer, all.startOffset);
+  if (r.compareBoundaryPoints(Range.END_TO_END, all) > 0) c.setEnd(all.endContainer, all.endOffset);
+  const pre = all.cloneRange(); pre.setEnd(c.startContainer, c.startOffset);
+  let a = pre.toString().length, b = a + c.toString().length;
   while (a < b && /\s/.test(p.text[a])) a++;
   while (b > a && /\s/.test(p.text[b - 1])) b--;
+  sel.removeAllRanges();
   if (a >= b) return;
-  picked = [a, b];
-  $("picked").textContent = "Selected: “" + p.text.slice(a, b) + "”";
-});
-
-function resetAdder() {
-  picked = null; $("picked").textContent = "Missed a quote? Select it in the post, then press a.";
-}
-
-function addFromSelection() {
-  const p = post();
-  if (!picked) return $("error").textContent = "Select the quote's words in the post first.";
-  const [a, b] = picked;
   $("error").textContent = "";
   edit(rs => rs.push({topic: null, stance: null, dealbreaker: null, speaker_gender: null, speaker_age: null,
                       start: toCp(p.text, a), end: toCp(p.text, b)}));
-  window.getSelection().removeAllRanges(); resetAdder();
   [...document.querySelectorAll(".card")].pop().querySelector("select").focus();
 }
 
@@ -221,10 +209,9 @@ async function save(rows) {
   labels[p.key] = data; delete working[p.key]; $("error").textContent = "";
   go(i + 1);
 }
-function go(n) { i = Math.max(0, Math.min(posts.length - 1, n)); $("error").textContent = ""; resetAdder(); render(); }
+function go(n) { i = Math.max(0, Math.min(posts.length - 1, n)); $("error").textContent = ""; render(); }
 function nextUnlabeled() { const n = posts.findIndex((p, k) => k > i && !labels[p.key]); go(n < 0 ? posts.findIndex(p => !labels[p.key]) : n); }
 
-$("add").onclick = addFromSelection;
 $("none").onclick = () => save([]);
 $("save").onclick = () => save(rowsFor(post()));
 $("prev").onclick = () => go(i - 1);
@@ -234,7 +221,7 @@ document.addEventListener("keydown", e => {
   const typing = ["SELECT", "INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
   if (e.key === "Escape") return document.activeElement.blur();
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-  const act = {a: addFromSelection, n: () => save([]), s: () => save(rowsFor(post())), u: nextUnlabeled,
+  const act = {n: () => save([]), s: () => save(rowsFor(post())), u: nextUnlabeled,
                ArrowLeft: () => go(i - 1), ArrowRight: () => go(i + 1)}[e.key];
   if (act) { e.preventDefault(); act(); }
 });
