@@ -19,14 +19,11 @@
   .card .q { color: #1f2328; } .card .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .chip { background: #ddf4ff; border-radius: 12px; padding: 1px 4px 1px 10px; font-size: 14px; }
   .chip button { border: none; background: none; cursor: pointer; color: #57606a; padding: 0 4px; }
-  #adder h2 { font-size: 14px; margin: 0 0 4px; }
   select, input { font: inherit; padding: 3px; } input[type=number] { width: 56px; }
   button { font: inherit; padding: 4px 12px; cursor: pointer; }
   button.x { border: none; background: none; color: #6b7280; padding: 0 4px; }
   #error { color: #cf222e; min-height: 20px; }
   #adder { border: 1px solid #d0d7de; border-radius: 6px; padding: 10px 12px; margin-top: 12px; }
-  #topics { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 8px; font-size: 14px; }
-  #topics label { cursor: pointer; white-space: nowrap; }
   #picked { color: #57606a; font-size: 13px; }
   kbd { border: 1px solid #c8ccd1; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font: 13px ui-monospace, monospace; }
   .side p { margin: 0 0 10px; } .side ul { margin: 4px 0 12px; padding-left: 18px; }
@@ -41,11 +38,8 @@
   <div id="state"></div>
   <div id="rows"></div>
   <div id="adder">
-    <h2>Add a preference the draft missed</h2>
-    <div id="picked">Select the quote's words in the post.</div>
-    <div id="topics"></div>
-    <select id="addStance"></select>
-    <button id="add">Add rows from selection <kbd>a</kbd></button>
+    <span id="picked">Missed a quote? Select it in the post, then press <kbd>a</kbd>.</span>
+    <button id="add">Add quote <kbd>a</kbd></button>
   </div>
   <p>
     <button id="none">No preference <kbd>n</kbd></button>
@@ -55,8 +49,9 @@
   <div id="error"></div>
 </main>
 <aside class="side note">
-  <p><b>How:</b> fix each draft card (topics, stance, dealbreaker) or remove it. To add a missed one, select the
-    whole thought in the post (usually the sentence), tick every topic it covers, pick a stance, and press <kbd>a</kbd>.
+  <p><b>How:</b> each card is one quote. Fix its topics, stance and dealbreaker, or remove it. To add a quote
+    the draft missed, select the whole thought in the post (usually the sentence) and press <kbd>a</kbd>, then fill in
+    its card.
     <kbd>Esc</kbd> leaves a dropdown so the keys work again. <kbd>⌘</kbd><kbd>↵</kbd> saves from anywhere.</p>
   <p><kbd>a</kbd> add · <kbd>n</kbd> no preference (saves) · <kbd>s</kbd> save &amp; next · <kbd>←</kbd> <kbd>→</kbd> move ·
     <kbd>u</kbd> next unlabeled</p>
@@ -165,7 +160,8 @@ function render() {
       chip.append(x); topicLine.append(chip);
     }
     const more = select(topics.filter(x => !t.topics.includes(x)), null, "+ topic…", v => {
-      if (v) edit(rs => rs.push({topic: v, stance: t.stance, dealbreaker: t.dealbreaker,
+      if (v && !t.topics.length) editThought(t, r => { r.topic = v; });  // a new card's first topic
+      else if (v) edit(rs => rs.push({topic: v, stance: t.stance, dealbreaker: t.dealbreaker,
                                  speaker_gender: t.speaker_gender, speaker_age: t.speaker_age, start: t.start, end: t.end}));
     });
     topicLine.append(more);
@@ -185,7 +181,7 @@ function render() {
   });
 }
 
-// Remember the selection, so ticking a topic (which can clear it) doesn't lose the words.
+// Remember the selection, so clicking the button (which can clear it) doesn't lose the words.
 document.addEventListener("selectionchange", () => {
   const sel = window.getSelection(), el = $("text"), p = posts[i];
   if (!p || !sel.rangeCount || sel.isCollapsed) return;
@@ -201,28 +197,23 @@ document.addEventListener("selectionchange", () => {
 });
 
 function resetAdder() {
-  picked = null; $("picked").textContent = "Select the quote's words in the post.";
-  document.querySelectorAll("#topics input").forEach(c => { c.checked = false; }); $("addStance").value = "";
+  picked = null; $("picked").textContent = "Missed a quote? Select it in the post, then press a.";
 }
 
 function addFromSelection() {
   const p = post();
   if (!picked) return $("error").textContent = "Select the quote's words in the post first.";
-  const ticked = [...document.querySelectorAll("#topics input:checked")].map(c => c.value);
-  if (!ticked.length) return $("error").textContent = "Tick at least one topic.";
-  const stance = $("addStance").value || null, [a, b] = picked;
+  const [a, b] = picked;
   $("error").textContent = "";
-  edit(rs => {
-    for (const topic of ticked)
-      rs.push({topic, stance, dealbreaker: null, speaker_gender: null, speaker_age: null,
-               start: toCp(p.text, a), end: toCp(p.text, b)});
-  });
+  edit(rs => rs.push({topic: null, stance: null, dealbreaker: null, speaker_gender: null, speaker_age: null,
+                      start: toCp(p.text, a), end: toCp(p.text, b)}));
   window.getSelection().removeAllRanges(); resetAdder();
+  [...document.querySelectorAll(".card")].pop().querySelector("select").focus();
 }
 
 async function save(rows) {
   const p = post();
-  if (rows.some(r => !r.topic || !r.stance)) return $("error").textContent = "Every preference needs a stance.";
+  if (rows.some(r => !r.topic || !r.stance)) return $("error").textContent = "Every quote needs a topic and a stance.";
   const res = await fetch("/api/labels", {method: "POST", headers: {"Content-Type": "application/json"},
                                           body: JSON.stringify({key: p.key, preferences: rows})});
   const data = await res.json();
@@ -240,8 +231,7 @@ $("prev").onclick = () => go(i - 1);
 $("next").onclick = () => go(i + 1);
 document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); return save(rowsFor(post())); }
-  const f = document.activeElement;
-  const typing = f.tagName === "SELECT" || f.tagName === "TEXTAREA" || (f.tagName === "INPUT" && f.type !== "checkbox");
+  const typing = ["SELECT", "INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
   if (e.key === "Escape") return document.activeElement.blur();
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
   const act = {a: addFromSelection, n: () => save([]), s: () => save(rowsFor(post())), u: nextUnlabeled,
@@ -251,13 +241,6 @@ document.addEventListener("keydown", e => {
 
 fetch("/api/posts").then(r => r.json()).then(data => {
   ({posts, labels, topics, stances, genders} = data);
-  for (const t of topics) {
-    const label = document.createElement("label"), box = document.createElement("input");
-    box.type = "checkbox"; box.value = t; label.append(box, " " + t); $("topics").append(label);
-  }
-  for (const o of ["", ...stances]) {
-    const opt = document.createElement("option"); opt.value = o; opt.textContent = o || "stance…"; $("addStance").append(opt);
-  }
   const first = posts.findIndex(p => !labels[p.key]);
   go(first < 0 ? 0 : first);
 });
