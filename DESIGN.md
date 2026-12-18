@@ -98,4 +98,18 @@ Each record says what was chosen, what was rejected, and the number or fact that
   - **Mix-ups:** 65 seconds (2.7%), and 64 of them were within 3 seconds of a switch.
   - **Pauses:** another 49 seconds (2.0%) were pauses Gemini left untranscribed, which the score counts as wrong.
   - No stretch of 8 seconds or more went to the wrong person.
-- **Still open:** Darius M and Hec Speaks, whose formats differ, aren't labeled yet. Label 2 of each before quoting from transcripts. `gemini-3.6-flash` isn't scored: with Hydrogen at 95% it has little room to win, and its 6-second median offset on the Hec Speaks test is worse.
+- **Model comparison (Dec 19, 2026):** three challengers transcribed the same 4 videos' first 10 minutes (`--first-minutes 10`), with the same prompt and settings:
+
+  | Model | Right role | On seconds it transcribed | Untranscribed | Cost per 10 min |
+  |---|---|---|---|---|
+  | `gemini-4-hydrogen` | 95.2% | 97.2% | 2.0% | $0.088 |
+  | `gemini-3.6-flash` | 95.0% | 97.6% | 2.7% | $0.036 |
+  | `gemini-4-neon` | 93.6% | 97.7% | 4.3% | $0.208 |
+  | `gemini-3.5-flash-lite` | 91.7% | 94.7% | 3.2% | $0.022 |
+
+  - **Kept:** Hydrogen. It ties for best, and the 47 transcripts already exist.
+  - **The top three are a tie on who is talking:** within half a point on the seconds they transcribed, which is noise on 4 videos. Neon, the priciest, scores lower overall because it leaves more pauses untranscribed.
+  - **Flash-lite mixes up speakers about twice as often.**
+  - **For new videos:** `gemini-3.6-flash` is as accurate at 40% of the cost, until its price reportedly doubles to Hydrogen's on January 1, 2027.
+  - **Caveats:** prices are from third-party pricing pages. The comparison measures roles, not whether the words are right.
+- **Still open:** Darius M and Hec Speaks, whose formats differ, aren't labeled yet. Label 2 of each before quoting from transcripts.
