@@ -14,8 +14,12 @@
   mark { background: #fde68a; border-radius: 2px; } mark.many { background: #fbbf24; }
   mark[data-n]::after { content: attr(data-n); font-size: 10px; vertical-align: super; color: #9a6700; margin-left: 1px; }
   #state { margin: 10px 0; font-weight: 600; } .saved { color: #1a7f37; } .unsaved { color: #9a6700; } .draft { color: #0969da; }
-  table { border-collapse: collapse; width: 100%; margin-top: 6px; } td { padding: 4px 8px 4px 0; vertical-align: middle; }
-  td.q { max-width: 230px; font-size: 13px; color: #57606a; }
+  .card { border: 1px solid #d0d7de; border-radius: 6px; padding: 8px 12px; margin-top: 8px; display: grid; grid-template-columns: 24px 1fr; gap: 6px; }
+  .card .n { font-weight: 600; color: #9a6700; }
+  .card .q { color: #1f2328; } .card .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip { background: #ddf4ff; border-radius: 12px; padding: 1px 4px 1px 10px; font-size: 14px; }
+  .chip button { border: none; background: none; cursor: pointer; color: #57606a; padding: 0 4px; }
+  #adder h2 { font-size: 14px; margin: 0 0 4px; }
   select, input { font: inherit; padding: 3px; } input[type=number] { width: 56px; }
   button { font: inherit; padding: 4px 12px; cursor: pointer; }
   button.x { border: none; background: none; color: #6b7280; padding: 0 4px; }
@@ -35,8 +39,9 @@
   <div id="video"></div>
   <div id="text"></div>
   <div id="state"></div>
-  <table><tbody id="rows"></tbody></table>
+  <div id="rows"></div>
   <div id="adder">
+    <h2>Add a preference the draft missed</h2>
     <div id="picked">Select the quote's words in the post.</div>
     <div id="topics"></div>
     <select id="addStance"></select>
@@ -50,8 +55,8 @@
   <div id="error"></div>
 </main>
 <aside class="side note">
-  <p><b>How:</b> select the whole thought in the post (usually the sentence), tick every topic it covers, pick a
-    stance, then press <kbd>a</kbd>: you get one row per topic, sharing the quote.
+  <p><b>How:</b> fix each draft card (topics, stance, dealbreaker) or remove it. To add a missed one, select the
+    whole thought in the post (usually the sentence), tick every topic it covers, pick a stance, and press <kbd>a</kbd>.
     <kbd>Esc</kbd> leaves a dropdown so the keys work again. <kbd>⌘</kbd><kbd>↵</kbd> saves from anywhere.</p>
   <p><kbd>a</kbd> add · <kbd>n</kbd> no preference (saves) · <kbd>s</kbd> save &amp; next · <kbd>←</kbd> <kbd>→</kbd> move ·
     <kbd>u</kbd> next unlabeled</p>
@@ -87,14 +92,34 @@ function rowsFor(p) {
 function stateOf(p) {
   if (working[p.key]) return ["unsaved", "Unsaved changes"];
   if (labels[p.key]) return ["saved", labels[p.key].preferences.length ? "Saved" : "Saved: no preference"];
-  if (p.draft.length) return ["draft", "Draft from a model: check every row, then save"];
+  if (p.draft.length) return ["draft", "Draft from a model: check each one, then save"];
   return ["", p.split === "tune" ? "Not labeled (the model found nothing)" : "Not labeled"];
 }
-function edit(fn) { const rows = rowsFor(post()).map(r => ({...r})); fn(rows); working[post().key] = rows; render(); }
+function edit(fn) {
+  const rows = rowsFor(post()).map(r => ({...r})); fn(rows);
+  const seen = new Set();  // an edit can make two rows identical: keep one
+  working[post().key] = rows.filter(r => { const k = JSON.stringify(r); return !seen.has(k) && seen.add(k); });
+  render();
+}
 
-function renderText(p, rows) {
+// Storage keeps one row per topic. On screen, rows sharing a quote, stance, dealbreaker,
+// gender and age are one thought: one card with its topics as chips.
+const thoughtKey = r => JSON.stringify([r.start, r.end, r.stance, r.dealbreaker, r.speaker_gender, r.speaker_age]);
+function thoughtsOf(rows) {
+  const byKey = new Map();
+  for (const r of rows) {
+    const k = thoughtKey(r);
+    if (!byKey.has(k)) byKey.set(k, {...r, key: k, topics: []});
+    if (r.topic && !byKey.get(k).topics.includes(r.topic)) byKey.get(k).topics.push(r.topic);
+  }
+  return [...byKey.values()];
+}
+const editThought = (t, fn) => edit(rs => rs.forEach(r => { if (thoughtKey(r) === t.key) fn(r); }));
+const removeRows = keep => edit(rs => { const kept = rs.filter(keep); rs.length = 0; rs.push(...kept); });
+
+function renderText(p, thoughts) {
   const el = $("text"); el.textContent = "";
-  const spans = rows.map((r, n) => [toU16(p.text, r.start), toU16(p.text, r.end), n + 1]);
+  const spans = thoughts.map((t, n) => [toU16(p.text, t.start), toU16(p.text, t.end), n + 1]);
   const cuts = [...new Set([0, p.text.length, ...spans.flatMap(s => [s[0], s[1]])])].sort((a, b) => a - b);
   for (let c = 0; c < cuts.length - 1; c++) {
     const [a, b] = [cuts[c], cuts[c + 1]], over = spans.filter(s => s[0] <= a && b <= s[1]);
@@ -117,33 +142,46 @@ function select(options, value, blank, onchange) {
 }
 
 function render() {
-  const p = post(), rows = rowsFor(p), [cls, msg] = stateOf(p);
+  const p = post(), thoughts = thoughtsOf(rowsFor(p)), [cls, msg] = stateOf(p);
   const done = split => posts.filter(q => q.split === split && labels[q.key]).length;
   const all = split => posts.filter(q => q.split === split).length;
   $("badge").textContent = p.split; $("badge").className = "badge " + p.split; $("platform").textContent = p.platform;
   $("progress").textContent = `Post ${i + 1} of ${posts.length} · labeled: tune ${done("tune")}/${all("tune")}, ` +
     `test ${done("test")}/${all("test")}`;
   $("video").textContent = p.video ? "Video: " + p.video : "";
-  renderText(p, rows);
+  renderText(p, thoughts);
   $("state").textContent = msg; $("state").className = cls;
   const body = $("rows"); body.textContent = "";
-  rows.forEach((r, n) => {
-    const tr = document.createElement("tr"), cell = el => { const td = document.createElement("td"); td.append(el); tr.append(td); return td; };
-    cell(String(n + 1));
-    const q = cell([...p.text].slice(r.start, r.end).join("")); q.className = "q";
-    cell(select(topics, r.topic, "topic…", v => edit(rs => { rs[n].topic = v; })));
-    cell(select(stances, r.stance, "stance…", v => edit(rs => {
-      rs[n].stance = v; if (v === "indifferent" || v === "claims") rs[n].dealbreaker = null;
+  thoughts.forEach((t, n) => {
+    const card = document.createElement("div"); card.className = "card";
+    const num = document.createElement("div"); num.className = "n"; num.textContent = n + 1;
+    const main = document.createElement("div");
+    const q = document.createElement("div"); q.className = "q"; q.textContent = "“" + [...p.text].slice(t.start, t.end).join("") + "”";
+    const topicLine = document.createElement("div"); topicLine.className = "line";
+    for (const topic of t.topics) {
+      const chip = document.createElement("span"); chip.className = "chip"; chip.textContent = topic;
+      const x = document.createElement("button"); x.textContent = "×"; x.title = "Remove this topic";
+      x.onclick = () => removeRows(r => !(thoughtKey(r) === t.key && r.topic === topic));
+      chip.append(x); topicLine.append(chip);
+    }
+    const more = select(topics.filter(x => !t.topics.includes(x)), null, "+ topic…", v => {
+      if (v) edit(rs => rs.push({topic: v, stance: t.stance, dealbreaker: t.dealbreaker,
+                                 speaker_gender: t.speaker_gender, speaker_age: t.speaker_age, start: t.start, end: t.end}));
+    });
+    topicLine.append(more);
+    const fields = document.createElement("div"); fields.className = "line";
+    fields.append(select(stances, t.stance, "stance…", v => editThought(t, r => {
+      r.stance = v; if (v === "indifferent" || v === "claims") r.dealbreaker = null;
     })));
-    const db = select(["yes", "no"], r.dealbreaker === true ? "yes" : r.dealbreaker === false ? "no" : "", "dealbreaker?",
-      v => edit(rs => { rs[n].dealbreaker = v === "yes" ? true : v === "no" ? false : null; }));
-    db.disabled = r.stance === "indifferent" || r.stance === "claims"; cell(db);
-    cell(select(genders, r.speaker_gender, "gender —", v => edit(rs => { rs[n].speaker_gender = v; })));
-    const age = document.createElement("input"); age.type = "number"; age.placeholder = "age"; age.value = r.speaker_age ?? "";
-    age.onchange = () => edit(rs => { rs[n].speaker_age = age.value ? Number(age.value) : null; }); cell(age);
-    const x = document.createElement("button"); x.className = "x"; x.textContent = "×"; x.title = "Remove";
-    x.onclick = () => edit(rs => { rs.splice(n, 1); }); cell(x);
-    body.append(tr);
+    const db = select(["yes", "no"], t.dealbreaker === true ? "yes" : t.dealbreaker === false ? "no" : "", "dealbreaker?",
+      v => editThought(t, r => { r.dealbreaker = v === "yes" ? true : v === "no" ? false : null; }));
+    db.disabled = t.stance === "indifferent" || t.stance === "claims"; fields.append(db);
+    fields.append(select(genders, t.speaker_gender, "gender —", v => editThought(t, r => { r.speaker_gender = v; })));
+    const age = document.createElement("input"); age.type = "number"; age.placeholder = "age"; age.value = t.speaker_age ?? "";
+    age.onchange = () => editThought(t, r => { r.speaker_age = age.value ? Number(age.value) : null; }); fields.append(age);
+    const x = document.createElement("button"); x.className = "x"; x.textContent = "× remove"; x.title = "Remove this preference";
+    x.onclick = () => removeRows(r => thoughtKey(r) !== t.key); fields.append(x);
+    main.append(q, topicLine, fields); card.append(num, main); body.append(card);
   });
 }
 
@@ -171,10 +209,11 @@ function addFromSelection() {
   const p = post();
   if (!picked) return $("error").textContent = "Select the quote's words in the post first.";
   const ticked = [...document.querySelectorAll("#topics input:checked")].map(c => c.value);
+  if (!ticked.length) return $("error").textContent = "Tick at least one topic.";
   const stance = $("addStance").value || null, [a, b] = picked;
   $("error").textContent = "";
   edit(rs => {
-    for (const topic of ticked.length ? ticked : [null])
+    for (const topic of ticked)
       rs.push({topic, stance, dealbreaker: null, speaker_gender: null, speaker_age: null,
                start: toCp(p.text, a), end: toCp(p.text, b)});
   });
@@ -183,7 +222,7 @@ function addFromSelection() {
 
 async function save(rows) {
   const p = post();
-  if (rows.some(r => !r.topic || !r.stance)) return $("error").textContent = "Every row needs a topic and a stance.";
+  if (rows.some(r => !r.topic || !r.stance)) return $("error").textContent = "Every preference needs a stance.";
   const res = await fetch("/api/labels", {method: "POST", headers: {"Content-Type": "application/json"},
                                           body: JSON.stringify({key: p.key, preferences: rows})});
   const data = await res.json();
