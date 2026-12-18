@@ -65,8 +65,10 @@ class Role(StrEnum):
 class Topic(StrEnum):
     HEIGHT = "height"
     AGE = "age"
-    INCOME_OR_JOB = "income_or_job"
+    LOOKS = "looks"
     FITNESS = "fitness"
+    RACE_OR_ETHNICITY = "race_or_ethnicity"
+    INCOME_OR_JOB = "income_or_job"
     EDUCATION = "education"
     RELIGION = "religion"
     POLITICS = "politics"
@@ -81,9 +83,10 @@ class Topic(StrEnum):
 
 
 class Stance(StrEnum):
-    WANTS = "wants"
-    AVOIDS = "avoids"
-    CLAIMS = "claims"
+    WANTS = "wants"  # the speaker's own preference, said positively: "he has to be tall"
+    AVOIDS = "avoids"  # said negatively: "no short guys"
+    INDIFFERENT = "indifferent"  # "height doesn't matter to me"
+    CLAIMS = "claims"  # about what other people want or do: "women only date tall guys"
 
 
 class Gender(StrEnum):
@@ -100,7 +103,7 @@ class ExtractedPreference(BaseModel):
     topic: Topic
     stance: Stance
     # Wants and avoids: true for a deal-breaker ("I won't date a guy under 6ft"),
-    # false for a softer wish ("taller is a bonus"). Claims describe other people, so none.
+    # false for a softer wish ("taller is a bonus"). None for indifferent and claims.
     dealbreaker: bool | None = None
     # Only if the speaker states them ("as a 28F..."), never guessed.
     speaker_gender: Gender | None = None
@@ -109,8 +112,8 @@ class ExtractedPreference(BaseModel):
     quote: str = Field(min_length=1)
 
     @model_validator(mode="after")
-    def _claims_have_no_dealbreaker(self) -> "ExtractedPreference":
-        if self.stance == Stance.CLAIMS:
+    def _only_wants_and_avoids_have_dealbreaker(self) -> "ExtractedPreference":
+        if self.stance in (Stance.INDIFFERENT, Stance.CLAIMS):
             self.dealbreaker = None
         return self
 

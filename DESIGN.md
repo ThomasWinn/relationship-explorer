@@ -113,3 +113,22 @@ Each record says what was chosen, what was rejected, and the number or fact that
   - **For new videos:** `gemini-3.6-flash` is as accurate at 40% of the cost, until its price reportedly doubles to Hydrogen's on January 1, 2027.
   - **Caveats:** prices are from third-party pricing pages. The comparison measures roles, not whether the words are right.
 - **Still open:** Darius M and Hec Speaks, whose formats differ, aren't labeled yet. Label 2 of each before quoting from transcripts.
+
+### Preferences say "dealbreaker" yes or no, and "doesn't matter" is a stance (Dec 19, 2026)
+
+- **Chose:** a yes/no `dealbreaker` field in place of `strength` (`must_have` / `nice_to_have`). It's the word people use, and the question the app answers ("how often is height a dealbreaker?"). It stays empty for claims, which describe other people.
+- **Chose:** a fourth stance, `indifferent`, for "height doesn't matter to me", beside `wants`, `avoids` and `claims`.
+- **Rejected:** labeling "doesn't matter" posts as having no preference. The explorer would then count only people who care, and overstate how much everything matters.
+- **Cost:** none. The `preferences` table was still empty, and the build now reloads it from the saved extraction files, so later schema changes don't mean extracting again.
+
+### Two topics added before labeling: looks, race or ethnicity (Dec 19, 2026)
+
+- **Chose:** `looks` and `race_or_ethnicity` join the 15 topics.
+- **Why:** of about 30 preferences in the 50 tuning posts, about 8 fit no topic: 3 on race or ethnicity, 2 on looks. That's over a quarter in `other`, against the 15% that would trigger a review. Adding them before the drafts means no relabeling later.
+- **Still open:** the list is checked once more after the tuning labels, and then frozen before the test posts are labeled.
+
+### The extraction eval draws 70% of its posts from keyword-flagged ones (Dec 19, 2026)
+
+- **Chose:** each split takes 70% of its posts from the 2,570 YouTube and Bluesky posts (22%) a keyword filter flags, and 30% from the rest, each post weighted by how many it stands for. See `evals/extraction/README.md`.
+- **Rejected:** a plain random draw. About 6 of 50 random posts stated a preference, so 100 test posts would have held about 12, too few to tell three models apart: each miss would move recall by about 8 points.
+- **Why the weights:** the filter misses some preferences and flags noise. In the first draw it caught 4 of the 6 preference posts, and it flagged "dealbreaker" in a post about a politician. Sampling both groups and weighting them keeps the score about all posts, not only the ones the filter likes.

@@ -1,0 +1,169 @@
+# Extraction eval
+
+Does a model pull the right preferences out of a post? Each model's rows are
+compared with hand labels on the same posts. The labels come first, so the score
+measures the model against people, not against another model.
+
+| File | What it holds |
+|---|---|
+| `sample.jsonl` | The 150 posts: a key per post (a hash of its `post_id`), its platform, whether the keyword filter flagged it, its split and its weight. No post text. |
+| `labels.jsonl` | The hand labels, one row per post. No post text: quotes are character offsets. |
+| `README.md` | This file, and the labeling guide below. The extraction prompt follows the same guide. |
+
+## How the 150 posts were drawn
+
+`scripts/sample_extraction_set.py` draws 150 YouTube comments and Bluesky posts with
+a fixed seed. 50 are for tuning the prompt and 100 are for the final score. Both
+splits follow the corpus's platform mix: 62% YouTube, 38% Bluesky.
+
+Only about 1 random post in 8 states a preference. Most are reactions ("love this
+channel") or Bluesky posts that mention a partner in passing. 100 random posts
+would hold about 12 preferences, too few to tell models apart. So 70% of each
+split comes from the 2,570 posts (22%) that a keyword filter flags, and 30% from
+the rest. The filter is `FLAG_PATTERN` in `src/relationship_explorer/extraction_eval.py`
+and matches words like "dealbreaker", "won't date", "tall" and "body count".
+
+Each post carries a weight: the number of posts of its kind (platform, and
+flagged or not) that it stands for. For example, a flagged test comment from
+YouTube stands for 29 posts, and an unflagged one for 309. Weighted scores
+describe every post. Unweighted scores describe the sample.
+
+Prompt work reads only the 50 tuning posts. 2 of the test posts were read in an
+earlier draw that was discarded, while this guide was being written. Both state no
+preference, and neither is used as an example here.
+
+## Labeling guide
+
+Give a post one row for each preference or claim it **states outright**. Most
+posts get none. Label what the words say, not what you'd infer.
+
+### Topic: what it's about
+
+| Topic | Covers | Example |
+|---|---|---|
+| `height` | how tall someone is | "He has to be taller than me in heels" |
+| `age` | age, age gaps | "Nobody more than five years older" |
+| `looks` | face, attractiveness, style, makeup, hair | "Way prettier without the makeup" |
+| `fitness` | body, weight, working out | "She needs to take the gym seriously" |
+| `race_or_ethnicity` | race, ethnicity, nationality | "I'd only marry a Korean girl" |
+| `income_or_job` | what someone earns or does for work, being a provider | "Six figures or don't bother" |
+| `money` | who pays, splitting costs, debt, spending | "The man should pay on the first date" |
+| `education` | degrees, schooling | "Needs a college degree" |
+| `religion` | faith, practice | "Has to go to church with me" |
+| `politics` | political views, feminism | "No Trump supporters" |
+| `kids` | wanting children, already having them | "Not dating single moms" |
+| `location` | where someone lives, distance, living situation | "No long distance" |
+| `personality` | character, values, behavior, humor, intelligence, respect | "Rudeness to waiters is an instant no" |
+| `sex` | sexual history ("body count"), virginity, sex life | "Body count matters to me" |
+| `chores` | housework, cooking, childcare | "She should know how to cook" |
+| `cheating` | infidelity, loyalty | "Cheat once and I'm gone" |
+| `other` | anything else about partners or dating: marriage itself, monogamy, smoking, ghosting, walking away | "I'm done with marriage" |
+
+### Stance: which way it points
+
+| Stance | Means | Example |
+|---|---|---|
+| `wants` | the speaker's own preference, said positively | "He has to be over six foot" |
+| `avoids` | the speaker's own preference, said negatively | "I won't date anyone under 5'10" |
+| `indifferent` | the speaker says it doesn't matter to them | "Height doesn't matter to me" |
+| `claims` | what other people want or do in dating, including a person in the video | "Women only swipe on tall guys" |
+
+- **The wording decides between wants and avoids.** "Must be tall" is wants, and
+  "no short guys" is avoids. Don't turn one into the other.
+- **Advice and "should" about partners count as the speaker's own.** "A partner
+  with debt isn't a red flag" is indifferent, on money. "A man should pay" is wants.
+- **What one particular other person wants is a claim.** That covers a friend, an
+  ex, or the woman in the video ("She wants a man who earns triple what she does").
+- **A story counts when it says why someone was chosen or left.** "I dumped him
+  because he lied constantly" is avoids, on personality.
+
+### Dealbreaker: wants and avoids only
+
+- **yes:** a refusal or a hard rule. Signs: must, has to, need, only, never,
+  won't date, no X, dealbreaker, non-negotiable, ended it over.
+- **no:** a softer wish. Signs: prefer, ideally, would be nice, a bonus, my type,
+  I like.
+- Plain "I want X" with neither kind of word: **no**.
+- "Red flag" on its own: **no**, unless they say they'd leave over it.
+- Indifferent and claims leave it empty.
+
+### Speaker gender and age
+
+Fill these in only when the post says them about the speaker: "as a woman",
+"(28F)", "I'm a 40-year-old guy". Never guess from writing style, the topic, or who
+they date: "my boyfriend" doesn't tell you the speaker is a woman. Gender is
+`woman`, `man` or `nonbinary`.
+
+### Quote
+
+Highlight the shortest exact words that carry the preference, usually one
+sentence or clause. Don't fix spelling or join pieces from different places. Two
+rows from one sentence can share a quote.
+
+### One row per topic and stance
+
+If a post makes the same point twice, keep one row with the clearest quote.
+
+### No preference
+
+Mark the post "none" when it's:
+
+- a reaction, praise or an insult: "Love this channel", "She's delusional 😂";
+- agreement with nothing more: "Facts 💯", "He's so right";
+- a question: "Is 5'9 too short?";
+- a description of someone: "The tall one is so arrogant";
+- about the speaker, with no preference: "I'm 5'7 and married";
+- dating words used outside dating: a game's bug "isn't a dealbreaker", a
+  politician's "red flags", "cheating" at cards, a friend's red flags;
+- a partner mentioned in passing: "watching the game with my wife".
+
+The video title tells you who "she" or "he" is. But agreeing with the video isn't
+a preference on its own.
+
+### Worked examples
+
+**"As a 31F I need a man who's at least 6ft. Bonus if he cooks."**
+
+| topic | stance | dealbreaker | gender | age | quote |
+|---|---|---|---|---|---|
+| height | wants | yes | woman | 31 | I need a man who's at least 6ft |
+| chores | wants | no | woman | 31 | Bonus if he cooks |
+
+**"Not dating smokers, period."**
+
+| topic | stance | dealbreaker | quote |
+|---|---|---|---|
+| other | avoids | yes | Not dating smokers, period. |
+
+**"Honestly his job doesn't matter to me, I just want someone kind."**
+
+| topic | stance | dealbreaker | quote |
+|---|---|---|---|
+| income_or_job | indifferent | | his job doesn't matter to me |
+| personality | wants | no | I just want someone kind |
+
+**"Women say height doesn't matter then filter out everyone under 6ft 😂"**
+
+| topic | stance | dealbreaker | quote |
+|---|---|---|---|
+| height | claims | | filter out everyone under 6ft |
+
+This is one row: both halves are claims about height.
+
+**"This guy is so right 💯"**
+
+None.
+
+## Label format
+
+One JSON object per line in `labels.jsonl`:
+
+```json
+{"key": "3f9c2a7b1e0d4c58", "split": "tune", "preferences": [
+  {"topic": "height", "stance": "wants", "dealbreaker": true, "speaker_gender": "woman",
+   "speaker_age": 31, "start": 10, "end": 41}
+]}
+```
+
+`start` and `end` are character offsets of the quote in the post's text, as
+Python counts them. A post with no preference has `"preferences": []`.

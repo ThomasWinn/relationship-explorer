@@ -63,9 +63,10 @@ def test_bad_topic_fails_in_table(con):
         )
 
 
-def test_claims_carry_no_dealbreaker():
-    # A claim describes other people, so whether it's a deal-breaker doesn't apply.
-    pref = Preference.model_validate({**VALID_RECORDS[1], "dealbreaker": True})
+@pytest.mark.parametrize("stance", ["indifferent", "claims"])
+def test_only_wants_and_avoids_carry_dealbreaker(stance):
+    # "Doesn't matter to me" and claims about other people can't be deal-breakers.
+    pref = Preference.model_validate({**VALID_RECORDS[0], "stance": stance, "dealbreaker": True})
     assert pref.dealbreaker is None
 
 
