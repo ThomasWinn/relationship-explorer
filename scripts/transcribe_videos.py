@@ -46,6 +46,8 @@ def main() -> None:
     p.add_argument("--limit", type=int, help="transcribe at most this many videos")
     p.add_argument("--labeled", action="store_true", help=f"only videos with hand labels in {LABELS_PATH.name}")
     p.add_argument("--video", action="append", help="only this video id (repeatable)")
+    p.add_argument("--first-minutes", type=float,
+                   help="only the start of each video, e.g. 10 to compare models on the hand-labeled part")
     args = p.parse_args()
 
     picks = kept_videos()
@@ -69,11 +71,14 @@ def main() -> None:
     budget_s, used_s, done, failed = args.max_hours * 3600, 0.0, 0, []
     for row in todo[: args.limit] if args.limit else todo:
         duration_s = round(float(row["minutes"]) * 60)
+        end_s = None
+        if args.first_minutes and args.first_minutes * 60 < duration_s:
+            end_s = duration_s = round(args.first_minutes * 60)
         if used_s + duration_s > budget_s:
             print(f"Stopping: next video would pass {args.max_hours} hours. Run again tomorrow.")
             break
         video_id = row["video_id"]
-        print(f"{video_id}  transcribing ({row['minutes']} min) {row['title'][:45]}...", flush=True)
+        print(f"{video_id}  transcribing ({duration_s / 60:.1f} min) {row['title'][:45]}...", flush=True)
         with langfuse.start_as_current_observation(
             name="transcribe-video", as_type="generation", model=args.model,
             input={"url": row["url"]},
@@ -81,7 +86,7 @@ def main() -> None:
         ) as generation:
             start = time.perf_counter()
             try:
-                raw, usage, finish = transcribe(client, args.model, row["url"], row["channel"], row["title"])
+                raw, usage, finish = transcribe(client, args.model, row["url"], row["channel"], row["title"], end_s)
                 segments = to_segments(raw, duration_s)
             except errors.ClientError as err:
                 generation.update(level="ERROR", status_message=str(err)[:500])
@@ -117,7 +122,7 @@ def main() -> None:
         (out_dir / f"{video_id}.json").write_text(json.dumps({
             "video_id": video_id, "model": args.model, "url": row["url"], "duration_s": duration_s,
             "transcribed_at": now_utc(), "finish_reason": finish, "usage": usage,
-            "settings": {"media_resolution": "low", "fps": VIDEO_FPS, "thinking_level": THINKING_LEVEL},
+            "settings": {"media_resolution": "low", "fps": VIDEO_FPS, "thinking_level": THINKING_LEVEL, "end_s": end_s},
             "segments": [s.model_dump(mode="json") for s in segments],
         }, ensure_ascii=False, indent=1))
         used_s += duration_s

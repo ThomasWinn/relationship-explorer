@@ -96,12 +96,16 @@ def to_segments(transcript: GeminiTranscript, duration_s: int) -> list[Segment]:
     return sorted(segments, key=lambda s: (s.start_s, s.end_s))
 
 
-def transcribe(client: genai.Client, model: str, url: str, channel: str, title: str):
-    """Ask Gemini for a transcript. Returns (GeminiTranscript, usage dict, finish reason)."""
+def transcribe(client: genai.Client, model: str, url: str, channel: str, title: str, end_s: int | None = None):
+    """Ask Gemini for a transcript, of the first end_s seconds if given.
+
+    Returns (GeminiTranscript, usage dict, finish reason).
+    """
+    clip = types.VideoMetadata(fps=VIDEO_FPS, end_offset=f"{end_s}s" if end_s else None)
     response = client.models.generate_content(
         model=model,
         contents=types.Content(parts=[
-            types.Part(file_data=types.FileData(file_uri=url), video_metadata=types.VideoMetadata(fps=VIDEO_FPS)),
+            types.Part(file_data=types.FileData(file_uri=url), video_metadata=clip),
             types.Part(text=build_prompt(channel, title)),
         ]),
         config=types.GenerateContentConfig(

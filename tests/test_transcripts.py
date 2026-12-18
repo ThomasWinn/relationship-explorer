@@ -84,3 +84,7 @@ def test_transcribe_sends_cheap_video_settings():
     assert sent["config"].thinking_config.thinking_level == "LOW"  # the SDK upper-cases it
     assert sent["config"].media_resolution == "MEDIA_RESOLUTION_LOW"
     assert usage == {"input": 100, "output": 25, "thoughts": 5}
+    assert video.video_metadata.end_offset is None  # the whole video by default
+
+    transcribe(client, "gemini-3.6-flash", "https://www.youtube.com/watch?v=x", "Hec Speaks", "A title", end_s=600)
+    assert sent["contents"].parts[0].video_metadata.end_offset == "600s"
