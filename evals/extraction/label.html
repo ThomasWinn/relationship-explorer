@@ -31,7 +31,8 @@
 <body>
 <main>
   <h1>Extraction labels <span id="badge" class="badge"></span> <span id="platform" class="badge"></span></h1>
-  <div class="note" id="progress"></div>
+  <div class="note"><span id="progress"></span> ·
+    <label>go to post <input id="goto" type="number" min="1" style="width: 4.5em"> <kbd>g</kbd></label></div>
   <div id="video"></div>
   <div id="text"></div>
   <div id="state"></div>
@@ -50,7 +51,7 @@
     in.
     <kbd>Esc</kbd> leaves a dropdown so the keys work again. <kbd>⌘</kbd><kbd>↵</kbd> saves from anywhere.</p>
   <p><kbd>n</kbd> no preference (saves) · <kbd>s</kbd> save &amp; next · <kbd>←</kbd> <kbd>→</kbd> move ·
-    <kbd>u</kbd> next unlabeled</p>
+    <kbd>u</kbd> next unlabeled · <kbd>g</kbd> go to a post number</p>
   <p><b>Stance:</b></p>
   <ul>
     <li><b>wants</b>: their own, said positively ("has to be tall")</li>
@@ -209,7 +210,18 @@ async function save(rows) {
   labels[p.key] = data; delete working[p.key]; $("error").textContent = "";
   go(i + 1);
 }
-function go(n) { i = Math.max(0, Math.min(posts.length - 1, n)); $("error").textContent = ""; render(); }
+function go(n) {
+  i = Math.max(0, Math.min(posts.length - 1, n)); $("error").textContent = "";
+  history.replaceState(null, "", "#" + (i + 1));  // a reload comes back to this post
+  $("goto").value = ""; $("goto").placeholder = i + 1; render();
+}
+$("goto").addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const n = parseInt($("goto").value, 10);
+  $("goto").blur();
+  if (n) go(n - 1);
+});
 function nextUnlabeled() { const n = posts.findIndex((p, k) => k > i && !labels[p.key]); go(n < 0 ? posts.findIndex(p => !labels[p.key]) : n); }
 
 $("none").onclick = () => save([]);
@@ -221,15 +233,15 @@ document.addEventListener("keydown", e => {
   const typing = ["SELECT", "INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
   if (e.key === "Escape") return document.activeElement.blur();
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-  const act = {n: () => save([]), s: () => save(rowsFor(post())), u: nextUnlabeled,
+  const act = {n: () => save([]), s: () => save(rowsFor(post())), u: nextUnlabeled, g: () => $("goto").focus(),
                ArrowLeft: () => go(i - 1), ArrowRight: () => go(i + 1)}[e.key];
   if (act) { e.preventDefault(); act(); }
 });
 
 fetch("/api/posts").then(r => r.json()).then(data => {
   ({posts, labels, topics, stances, genders} = data);
-  const first = posts.findIndex(p => !labels[p.key]);
-  go(first < 0 ? 0 : first);
+  const first = posts.findIndex(p => !labels[p.key]), asked = parseInt(location.hash.slice(1), 10);
+  go(asked ? asked - 1 : first < 0 ? 0 : first);
 });
 </script>
 </body>
