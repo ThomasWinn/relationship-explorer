@@ -111,3 +111,80 @@ def test_saving_a_label_replaces_that_post_only(tmp_path):
     save_label({"key": "k1", "split": "tune", "preferences": []}, path, order)
     save_label({"key": "k1", "split": "tune", "preferences": [{"topic": "height"}]}, path, order)
     assert [(r["key"], len(r["preferences"])) for r in read_jsonl(path)] == [("k1", 1), ("k2", 0)]
+
+
+# Scoring. One post per case; labels hold offsets, predictions hold the quote text.
+POST = "I need a man who's at least 6ft. Bonus if he cooks. Women want rich men."
+HEIGHT = (0, 32)  # "I need a man who's at least 6ft."
+
+
+def label(topic, stance, span=HEIGHT, dealbreaker=None):
+    return {"topic": topic, "stance": stance, "dealbreaker": dealbreaker, "start": span[0], "end": span[1]}
+
+
+def guess(topic, stance, quote="I need a man who's at least 6ft.", dealbreaker=None):
+    return {"topic": topic, "stance": stance, "dealbreaker": dealbreaker, "quote": quote}
+
+
+def score_one(gold, predicted, **kwargs):
+    from relationship_explorer.extraction_eval import score
+    return score({"k": gold}, {"k": predicted} if predicted is not None else {}, {"k": POST}, **kwargs)
+
+
+def test_perfect_answer_scores_one():
+    s = score_one([label("height", "wants")], [guess("height", "wants")])
+    assert (s["f1"], s["precision"], s["recall"], s["quote_overlap"]) == (1.0, 1.0, 1.0, 1.0)
+
+
+def test_rows_match_on_topic_and_stance():
+    # Right topic, wrong stance: a miss and an extra. Topic F1 still credits it.
+    s = score_one([label("height", "wants"), label("chores", "wants")],
+                  [guess("height", "avoids"), guess("chores", "wants")])
+    assert (s["precision"], s["recall"], s["f1"]) == (0.5, 0.5, 0.5)
+    assert s["topic_f1"] == 1.0
+
+
+def test_a_post_the_model_never_answered_predicts_nothing():
+    s = score_one([label("height", "wants")], None)
+    assert (s["recall"], s["f1"]) == (0.0, 0.0)
+
+
+def test_no_preference_posts_are_right_only_when_nothing_is_predicted():
+    from relationship_explorer.extraction_eval import score
+    s = score({"a": [], "b": []}, {"a": [], "b": [guess("height", "wants")]}, {"a": POST, "b": POST})
+    assert s["no_preference_right"] == 0.5
+    assert s["precision"] == 0.0
+
+
+def test_dealbreaker_is_compared_on_matched_wants_and_avoids_only():
+    s = score_one([label("height", "wants", dealbreaker=True), label("money", "claims")],
+                  [guess("height", "wants", dealbreaker=False), guess("money", "claims")])
+    assert s["dealbreaker_agreement"] == 0.0
+
+
+def test_quotes_count_as_the_same_when_they_mostly_overlap():
+    whole = (0, len(POST))
+    close = score_one([label("height", "wants", span=whole)],
+                      [guess("height", "wants", quote="I need a man who's at least 6ft. Bonus if he cooks.")])
+    far = score_one([label("height", "wants")], [guess("height", "wants", quote="Bonus if he cooks.")])
+    assert (close["quote_overlap"], far["quote_overlap"]) == (1.0, 0.0)
+
+
+def test_weights_count_each_post_as_the_posts_it_stands_for():
+    from relationship_explorer.extraction_eval import score
+    gold = {"flagged": [label("height", "wants")], "plain": [label("money", "claims")]}
+    predicted = {"flagged": [guess("height", "wants")], "plain": []}
+    texts = {"flagged": POST, "plain": POST}
+    assert score(gold, predicted, texts)["recall"] == 0.5
+    assert score(gold, predicted, texts, weights={"flagged": 1, "plain": 3})["recall"] == 0.25
+
+
+def test_run_costs_come_from_the_usage_log():
+    from relationship_explorer.extraction_eval import run_costs
+    usage = [
+        {"batch": "batch-0001", "answered": 20, "seconds": 4.0, "cost": 0.02, "preferences": 9,
+         "rejected": {"duplicate": 1}},
+        {"batch": None, "answered": 0, "seconds": 6.0, "cost": 0.01, "preferences": 0, "rejected": {}},
+    ]
+    assert run_costs(usage) == {"cost_per_1000_posts": 1.5, "seconds_per_batch": 5.0,
+                                "rejected_rate": 0.1, "failed_batches": 1}

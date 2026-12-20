@@ -208,3 +208,29 @@ One JSON object per line in `labels.jsonl`:
 
 `start` and `end` are character offsets of the quote in the post's text, as
 Python counts them. A post with no preference has `"preferences": []`.
+
+## How it's scored
+
+```bash
+uv run python scripts/score_extraction.py --set tune                          # every model, tuning posts
+uv run python scripts/score_extraction.py --set tune --diff claude-haiku-5-5  # one model's mistakes, with quotes
+uv run python scripts/score_extraction.py --set test                          # once per model, at the end
+```
+
+A model's row matches a labeled row when both have the same topic and stance in the
+same post. The headline is **F1** over the 100 test posts, which balances
+**precision** (the share of the model's rows that match one of yours) and **recall**
+(the share of yours it found). A post the model never answered counts as predicting
+nothing. The other columns:
+
+| Column | What it measures |
+|---|---|
+| F1 (w) | F1 with each post counted as the posts it stands for in the corpus (see the weights above) |
+| topic F1 | F1 ignoring stance: did it find the right topics at all |
+| none ok | Of the posts you labeled "no preference", the share where the model found nothing |
+| dealbr. | Of matched wants and avoids you gave a dealbreaker, the share where the model agrees |
+| quote | Of matched rows, the share whose quotes overlap yours by at least half |
+| rejected | Rows the model gave that failed checks (quote not in the post, a repeated topic and stance), as a share of all it gave |
+| $/1k posts, s/batch | Cost per 1,000 posts and seconds per batch of 20 |
+
+`--diff` refuses the test set: prompt work reads only tuning posts.

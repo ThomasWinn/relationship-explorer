@@ -6,7 +6,7 @@ the author's DID and this directory goes public.
 
 import hashlib
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -105,3 +105,75 @@ def save_label(row: dict, path: Path = LABELS_PATH, order: dict[str, int] | None
     rows = {r["key"]: r for r in read_jsonl(path)} if path.exists() else {}
     rows[row["key"]] = row
     write_jsonl(path, sorted(rows.values(), key=lambda r: (order or {}).get(r["key"], len(rows))))
+
+
+# A predicted quote counts as the labeled one when the two overlap by at least half
+# of the characters either covers.
+QUOTE_OVERLAP = 0.5
+
+
+def _ratio(part: float, whole: float) -> float | None:
+    return round(part / whole, 3) if whole else None
+
+
+def _overlap(a: tuple[int, int], b: tuple[int, int]) -> float:
+    shared = min(a[1], b[1]) - max(a[0], b[0])
+    return max(0, shared) / (max(a[1], b[1]) - min(a[0], b[0]))
+
+
+def score(labels: dict[str, list[dict]], predictions: dict[str, list[dict]], texts: dict[str, str],
+          weights: dict[str, float] | None = None) -> dict:
+    """Score one model's preferences against the hand labels, post by post.
+
+    A predicted row matches a labeled one when topic and stance are the same; a post
+    has at most one row per pair. F1, precision and recall count matched rows. Topic
+    F1 ignores stance. On matched rows, dealbreaker agreement compares wants and
+    avoids the labels gave a dealbreaker, and quote overlap is the share whose quotes
+    overlap by at least half. A labeled post the model never answered counts as
+    predicting nothing. With weights, each post counts as the posts it stands for.
+    """
+    c = Counter()
+    for key, labeled in labels.items():
+        w = weights[key] if weights else 1
+        gold = {(r["topic"], r["stance"]): r for r in labeled}
+        pred = {(r["topic"], r["stance"]): r for r in predictions.get(key, [])}
+        matched = gold.keys() & pred.keys()
+        c["tp"] += w * len(matched)
+        c["fp"] += w * len(pred.keys() - gold.keys())
+        c["fn"] += w * len(gold.keys() - pred.keys())
+        gold_topics, pred_topics = {t for t, _ in gold}, {t for t, _ in pred}
+        c["topic_tp"] += w * len(gold_topics & pred_topics)
+        c["topic_wrong"] += w * len(gold_topics ^ pred_topics)
+        if not gold:
+            c["none"] += w
+            c["none_right"] += w * (not pred)
+        for pair in matched:
+            g, p = gold[pair], pred[pair]
+            if g["stance"] in ("wants", "avoids") and g["dealbreaker"] is not None:
+                c["dealbreakers"] += w
+                c["dealbreakers_same"] += w * (p["dealbreaker"] == g["dealbreaker"])
+            start = texts[key].find(p["quote"])
+            close = start >= 0 and _overlap((start, start + len(p["quote"])), (g["start"], g["end"])) >= QUOTE_OVERLAP
+            c["quotes_close"] += w * close
+    return {
+        "f1": _ratio(2 * c["tp"], 2 * c["tp"] + c["fp"] + c["fn"]),
+        "precision": _ratio(c["tp"], c["tp"] + c["fp"]),
+        "recall": _ratio(c["tp"], c["tp"] + c["fn"]),
+        "topic_f1": _ratio(2 * c["topic_tp"], 2 * c["topic_tp"] + c["topic_wrong"]),
+        "no_preference_right": _ratio(c["none_right"], c["none"]),
+        "dealbreaker_agreement": _ratio(c["dealbreakers_same"], c["dealbreakers"]),
+        "quote_overlap": _ratio(c["quotes_close"], c["tp"]),
+    }
+
+
+def run_costs(usage: list[dict]) -> dict:
+    """Cost, speed and rejects of one run, from its usage.jsonl. Failed batches count toward cost and time."""
+    answered = sum(u["answered"] for u in usage)
+    kept = sum(u["preferences"] for u in usage)
+    rejected = sum(sum(u["rejected"].values()) for u in usage)
+    return {
+        "cost_per_1000_posts": round(1000 * sum(u["cost"] for u in usage) / answered, 4) if answered else None,
+        "seconds_per_batch": round(sum(u["seconds"] for u in usage) / len(usage), 1) if usage else None,
+        "rejected_rate": _ratio(rejected, kept + rejected),
+        "failed_batches": sum(u["batch"] is None for u in usage),
+    }
