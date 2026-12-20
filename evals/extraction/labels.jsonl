@@ -90,14 +90,14 @@
 {"key": "60dcdccca2034023", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:13.618696+00:00"}
 {"key": "670c05167a136893", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:13.619515+00:00"}
 {"key": "6b142566adcc870e", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:13.620278+00:00"}
-{"key": "6b1a2bf31698c029", "split": "test", "preferences": [{"topic": "other", "stance": "indifferent", "dealbreaker": null, "speaker_gender": "man", "speaker_age": 59, "start": 355, "end": 429}], "labeled_at": "2026-12-20T18:04:48.384766+00:00"}
-{"key": "6b5e4bd0d4195b49", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:13.621047+00:00"}
-{"key": "734a86e5e420f061", "split": "test", "preferences": [{"topic": "personality", "stance": "claims", "dealbreaker": null, "speaker_gender": null, "speaker_age": null, "start": 0, "end": 63}, {"topic": "looks", "stance": "claims", "dealbreaker": null, "speaker_gender": null, "speaker_age": null, "start": 0, "end": 63}], "labeled_at": "2026-12-20T18:04:48.384771+00:00"}
-{"key": "753c5f2ad5ddbed5", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:13.621801+00:00"}
-{"key": "75626bc3e66a755c", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:13.622727+00:00"}
-{"key": "78caebeb87228912", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:13.623476+00:00"}
-{"key": "7a14a437e8c30ead", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:13.624247+00:00"}
-{"key": "7be590bc2360dd52", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:13.624971+00:00"}
+{"key": "6b1a2bf31698c029", "split": "test", "preferences": [{"topic": "other", "stance": "indifferent", "dealbreaker": null, "speaker_gender": "man", "speaker_age": 59, "start": 355, "end": 429}], "labeled_at": "2026-12-20T18:08:43.409387+00:00"}
+{"key": "6b5e4bd0d4195b49", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:44.364054+00:00"}
+{"key": "734a86e5e420f061", "split": "test", "preferences": [{"topic": "personality", "stance": "claims", "dealbreaker": null, "speaker_gender": null, "speaker_age": null, "start": 0, "end": 63}, {"topic": "looks", "stance": "claims", "dealbreaker": null, "speaker_gender": null, "speaker_age": null, "start": 0, "end": 63}], "labeled_at": "2026-12-20T18:08:49.700651+00:00"}
+{"key": "753c5f2ad5ddbed5", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:51.472350+00:00"}
+{"key": "75626bc3e66a755c", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:56.256654+00:00"}
+{"key": "78caebeb87228912", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:59.538871+00:00"}
+{"key": "7a14a437e8c30ead", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:09:03.142194+00:00"}
+{"key": "7be590bc2360dd52", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:09:07.683097+00:00"}
 {"key": "7be7b182c389e697", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:13.625693+00:00"}
 {"key": "8038a0a7c9242705", "split": "test", "preferences": [], "labeled_at": "2026-12-20T18:08:13.626476+00:00"}
 {"key": "8340edb68f4ec436", "split": "test", "preferences": [{"topic": "race_or_ethnicity", "stance": "claims", "dealbreaker": null, "speaker_gender": "man", "speaker_age": null, "start": 82, "end": 168}, {"topic": "race_or_ethnicity", "stance": "wants", "dealbreaker": true, "speaker_gender": "man", "speaker_age": null, "start": 171, "end": 284}], "labeled_at": "2026-12-20T18:04:48.384778+00:00"}
