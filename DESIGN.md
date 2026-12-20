@@ -150,3 +150,9 @@ Each record says what was chosen, what was rejected, and the number or fact that
 - **Why:** the app shows quotes as evidence. Under the first rule, "shortest words that carry it", a draft quoted "pays 90% of the bills" from "Women want a dude that earns 3 times what they earn, … and pays 90% of the bills": alone, it doesn't say who pays or who wants it.
 - **Rejected:** one row with a list of topics. Rows that share a quote and stance already record that they were one thought. A list would need a split step before every count and score, and a stricter rule, since dealbreaker, gender and age would have to hold for every topic in the row.
 - **Cost:** the prompt became v2, and Sonnet redrafted the 50 tuning posts for $0.05. No labels had been saved.
+
+### Known gap: rows don't say who a claim is about (Dec 21, 2026)
+
+- **What's missing:** a claim records who said it (speaker gender, when stated) but not the group it describes. "Women want a man who earns more" and "Men only care about looks" differ only in their quote text, so counts can't split claims by women and men.
+- **Why it's left out for now:** in the 50 tuning drafts, 12 of 21 rows were claims, about 9 about women, 1 about men and 2 about no group. A split adds little for YouTube and Bluesky. Week 4's agent reads the quotes and can tell the group itself.
+- **When to revisit:** Reddit, in week 4, where claims are likely more mixed. Adding the field then means labeling it on Reddit's own eval set. YouTube and Bluesky rows would lack it unless backfilled.
