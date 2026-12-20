@@ -7,6 +7,10 @@ these full runs into the preferences table. Output goes to
 data/processed/extractions/<model>/<prompt version>/<set>/. Reruns skip posts
 already saved, so a stopped run picks up where it left off.
 
+--effort sets a Claude model's effort (default low, as the comparison uses). Another
+effort saves under <model>-<effort>, so it never mixes with the comparison's runs:
+claude-opus-5-5 at max effort drafts the labels on the labeling page.
+
 Models whose id starts with "claude-" go to the Claude API (reads ANTHROPIC_API_KEY
 from .env). Any other id goes to LM Studio's local server on 127.0.0.1:1234, which
 must be running. Batches are traced in Langfuse when its keys are in .env, with token
@@ -15,6 +19,7 @@ counts and no post text.
 Usage:
     uv run python scripts/extract_preferences.py --model claude-haiku-5-5 --set tune
     uv run python scripts/extract_preferences.py --model qwen4-35b-a3b --set tune --limit 20
+    uv run python scripts/extract_preferences.py --model claude-opus-5-5 --effort max --batch-size 5 --set test
 """
 
 from __future__ import annotations
@@ -27,6 +32,8 @@ from dotenv import load_dotenv
 
 from relationship_explorer.build import DB_PATH, EXTRACTIONS_DIR
 from relationship_explorer.extraction import (
+    BATCH_SIZE,
+    EFFORT,
     PROMPT_VERSION,
     ClaudeModel,
     Item,
@@ -58,6 +65,8 @@ def main() -> None:
     p.add_argument("--model", required=True)
     p.add_argument("--set", choices=["tune", "test", "all"], default="tune")
     p.add_argument("--limit", type=int, help="extract at most this many posts")
+    p.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], default=EFFORT)
+    p.add_argument("--batch-size", type=int, default=BATCH_SIZE)
     args = p.parse_args()
 
     load_dotenv()
@@ -66,12 +75,16 @@ def main() -> None:
         from langfuse import get_client
 
         langfuse = get_client()  # also collects the Anthropic SDK's own spans
-    call_model = ClaudeModel(args.model) if args.model.startswith("claude-") else LocalModel(args.model, langfuse)
+    if args.model.startswith("claude-"):
+        call_model = ClaudeModel(args.model, effort=args.effort)
+    else:
+        call_model = LocalModel(args.model, langfuse)
 
     items = load_items(args.set)[: args.limit]
-    out_dir = EXTRACTIONS_DIR / args.model / PROMPT_VERSION / args.set
+    name = args.model if args.effort == EFFORT else f"{args.model}-{args.effort}"
+    out_dir = EXTRACTIONS_DIR / name / PROMPT_VERSION / args.set
     print(f"{args.model}, prompt {PROMPT_VERSION}, set {args.set}: {len(items)} posts -> {out_dir}")
-    summary = run(items, call_model, out_dir, args.model, langfuse=langfuse)
+    summary = run(items, call_model, out_dir, args.model, batch_size=args.batch_size, langfuse=langfuse)
     if langfuse:
         langfuse.flush()
     print(f"\n{summary['posts']} posts extracted, {summary['preferences']} preferences, "

@@ -61,8 +61,8 @@
   <p><b>Dealbreaker</b> (wants/avoids): yes for must, only, never, won't, no X; no for prefer, ideally, bonus, plain "I want".</p>
   <p><b>Gender, age:</b> only when the post says them about the speaker.</p>
   <p><b>None:</b> reactions, agreement, questions, descriptions, dating words used outside dating.</p>
-  <p><a href="/guide" target="_blank">Full guide</a>. Tuning posts open with a model's draft: check every row.
-    Test posts open empty: label them yourself.</p>
+  <p><a href="/guide" target="_blank">Full guide</a>. Every post opens with Opus 5.5's draft: check every card,
+    and the posts with none too.</p>
 </aside>
 <script>
 const $ = id => document.getElementById(id);
@@ -83,7 +83,7 @@ function stateOf(p) {
   if (working[p.key]) return ["unsaved", "Unsaved changes"];
   if (labels[p.key]) return ["saved", labels[p.key].preferences.length ? "Saved" : "Saved: no preference"];
   if (p.draft.length) return ["draft", "Draft from a model: check each one, then save"];
-  return ["", p.split === "tune" ? "Not labeled (the model found nothing)" : "Not labeled"];
+  return ["", p.drafted ? "Not labeled (the model found nothing)" : "Not labeled"];
 }
 function edit(fn) {
   const rows = rowsFor(post()).map(r => ({...r})); fn(rows);

@@ -156,3 +156,12 @@ Each record says what was chosen, what was rejected, and the number or fact that
 - **What's missing:** a claim records who said it (speaker gender, when stated) but not the group it describes. "Women want a man who earns more" and "Men only care about looks" differ only in their quote text, so counts can't split claims by women and men.
 - **Why it's left out for now:** in the 50 tuning drafts, 12 of 21 rows were claims, about 9 about women, 1 about men and 2 about no group. A split adds little for YouTube and Bluesky. Week 4's agent reads the quotes and can tell the group itself.
 - **When to revisit:** Reddit, in week 4, where claims are likely more mixed. Adding the field then means labeling it on Reddit's own eval set. YouTube and Bluesky rows would lack it unless backfilled.
+
+### Labels start from Opus 5.5's drafts, test posts included (Dec 21, 2026)
+
+- **Chose:** every one of the 150 eval posts opens on the labeling page with draft labels from `claude-opus-5-5` at max effort, made with the same prompt the compared models get. The labeler corrects each draft and saves it. This replaces the plan's Sonnet drafts on the 50 tuning posts and from-scratch labels on the 100 test posts.
+- **Why:** labeling speed, and the labeler's own slips. Correcting a strong draft is faster than writing labels from nothing, and catches what a tired labeler would miss.
+- **Why Opus:** it's the strongest Claude model and isn't one of the three compared, so no contestant gets its own answers back as the key. Sonnet's drafts would have given Sonnet that advantage on every draft kept unchanged.
+- **What it costs the comparison:** the test score measures agreement with Opus as corrected by hand, not with a labeler working alone. Where the labeler is unsure, Opus's choice tends to stay. Haiku and Sonnet share Opus's training and habits, so they likely gain from that relative to Qwen. The comparison between the two Claude models is less affected than the one with Qwen.
+- **Rejected:** labeling the 100 test posts from scratch, which takes about 1.5 hours and gives the cleanest score. Claude Code reading the posts and labeling them itself: it also tunes the prompt, so its prompt changes would quietly fit the test posts. Opus runs through the API instead, and its drafts go straight to the labeling page.
+- **Scoring:** the scorer leaves the draft run out, since the labels began as its answers.

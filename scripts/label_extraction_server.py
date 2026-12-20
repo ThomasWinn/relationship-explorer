@@ -2,8 +2,8 @@
 """Serve the extraction labeling page on this machine, and save each label as you go.
 
 Open http://127.0.0.1:8001 after starting it. The page shows the 150 sampled posts
-(tuning posts first). Tuning posts open with a model's draft labels to correct; test
-posts open empty. Every save rewrites evals/extraction/labels.jsonl, which holds
+(tuning posts first). Every post opens with Claude Opus 5.5's draft labels, made at
+max effort, to correct. Every save rewrites evals/extraction/labels.jsonl, which holds
 offsets and no post text. Post text stays on this machine: the server listens on
 127.0.0.1 only and reads it from the local DB.
 
@@ -23,6 +23,7 @@ import duckdb
 from relationship_explorer.build import DB_PATH, EXTRACTIONS_DIR
 from relationship_explorer.extraction import find_span
 from relationship_explorer.extraction_eval import (
+    DRAFT_MODEL,
     EVAL_DIR,
     LABELS_PATH,
     SAMPLE_PATH,
@@ -34,7 +35,6 @@ from relationship_explorer.schema import Gender, Stance, Topic
 from relationship_explorer.storage import read_jsonl
 
 PORT = 8001
-DRAFT_MODEL = "claude-sonnet-5-5"
 
 
 def load_posts() -> list[dict]:
@@ -47,7 +47,7 @@ def load_posts() -> list[dict]:
             WHERE p.platform IN ('youtube', 'bluesky')""").fetchall()
     found = {post_key(pid): (text, title) for pid, text, title in rows if post_key(pid) in keys}
     drafts = {}  # the newest draft of each post wins
-    paths = sorted(EXTRACTIONS_DIR.glob(f"{DRAFT_MODEL}/*/tune/batch-*.jsonl"), key=os.path.getmtime)
+    paths = sorted(EXTRACTIONS_DIR.glob(f"{DRAFT_MODEL}/*/*/batch-*.jsonl"), key=os.path.getmtime)
     for path in paths:
         for r in read_jsonl(path):
             drafts[post_key(r["post_id"])] = r["preferences"]
@@ -55,11 +55,11 @@ def load_posts() -> list[dict]:
     for r in sample:
         text, title = found[r["key"]]
         draft = []
-        for p in drafts.get(r["key"], []) if r["split"] == "tune" else []:
+        for p in drafts.get(r["key"], []):
             if span := find_span(text, p["quote"]):
                 draft.append({k: v for k, v in p.items() if k != "quote"} | {"start": span[0], "end": span[1]})
         posts.append({"key": r["key"], "split": r["split"], "platform": r["platform"], "video": title,
-                      "text": text, "draft": draft})
+                      "text": text, "draft": draft, "drafted": r["key"] in drafts})
     return posts
 
 

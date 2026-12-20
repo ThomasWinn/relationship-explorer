@@ -122,3 +122,19 @@ def test_a_refused_batch_is_not_saved_so_it_is_retried(tmp_path):
     assert summary["posts"] == 0 and summary["failed_batches"] == 1
     assert not list(tmp_path.glob("batch-*.jsonl"))
     assert json.loads((tmp_path / "usage.jsonl").read_text())["stop_reason"] == "refusal"
+
+
+def test_claude_model_sends_the_effort_it_was_given():
+    from pydantic import ValidationError
+
+    from relationship_explorer.extraction import ClaudeModel
+
+    class Client:
+        class messages:
+            @staticmethod
+            def parse(**kwargs):
+                Client.sent = kwargs
+                raise ValidationError.from_exception_data("BatchResult", [])
+
+    assert ClaudeModel("claude-opus-5-5", client=Client(), effort="max")("<post/>").stop_reason == "unparseable"
+    assert Client.sent["output_config"] == {"effort": "max"}

@@ -62,6 +62,7 @@ PROMPT_VERSION = f"{PROMPT_NAME}-{hashlib.sha256(SYSTEM_PROMPT.encode()).hexdige
 PRICES = {
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
     "claude-sonnet-5-5": (2.00, 10.00, 0.10, 2.50),
+    "claude-opus-5-5": (4.00, 20.00, 0.20, 5.00),
 }
 
 
@@ -181,10 +182,10 @@ def cost(model: str, call: Call) -> float:
 class ClaudeModel:
     """Claude with structured outputs. The SDK traces each call to Langfuse itself, without post text."""
 
-    def __init__(self, model: str, client=None):
+    def __init__(self, model: str, client=None, effort: str = EFFORT):
         import anthropic
 
-        self.model, self.client = model, client or anthropic.Anthropic()
+        self.model, self.client, self.effort = model, client or anthropic.Anthropic(), effort
 
     def __call__(self, user: str) -> Call:
         try:
@@ -193,7 +194,7 @@ class ClaudeModel:
                 max_tokens=MAX_TOKENS,
                 system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": "user", "content": user}],
-                output_config={"effort": EFFORT},
+                output_config={"effort": self.effort},
                 output_format=BatchResult,
             )
         except ValidationError:  # parse() reads the JSON on arrival; cut-off output fails here

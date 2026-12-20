@@ -19,6 +19,9 @@ EVAL_DIR = REPO_ROOT / "evals" / "extraction"
 SAMPLE_PATH = EVAL_DIR / "sample.jsonl"
 LABELS_PATH = EVAL_DIR / "labels.jsonl"
 SEED = "week3-enriched"
+# The run whose rows open on the labeling page as drafts. It isn't one of the models
+# compared, so the scorer leaves it out.
+DRAFT_MODEL = "claude-opus-5-5-max"
 
 # Words that make a post likely to state a preference. Only about 1 random post in 8
 # states one, so the eval set draws 70% of its posts from flagged ones (22% of all

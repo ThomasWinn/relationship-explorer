@@ -43,10 +43,14 @@ Open http://127.0.0.1:8001. The server reads post text from the local DB and lis
 on this machine only. Every save rewrites `labels.jsonl`, so you can stop at any time
 and pick up where you left off.
 
-1. **The 50 tuning posts come first, with Sonnet's draft labels.** Check every row:
-   fix it, delete it with ×, or add what it missed. Then save.
-2. **The 100 test posts open empty.** Label them yourself, so the score measures
-   models against you rather than against a model.
+Every post opens with draft labels from Claude Opus 5.5 at max effort, made with the
+same prompt the compared models get. Check every card: fix it, remove it, or add
+what it missed, then save. A post with no cards is one where Opus found nothing;
+check that too. The 50 tuning posts come first, then the 100 test posts.
+
+Opus isn't one of the models compared, and the scorer leaves its run out. But the
+labels start from its answers, so the test score measures agreement with Opus as
+corrected by hand. See DESIGN.md for what that means for the comparison.
 
 Each card is one quote: fix its topics, stance and dealbreaker, or remove it. To add a
 quote, select the whole thought in the post (usually the sentence); a card appears, and

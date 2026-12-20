@@ -27,6 +27,7 @@ import duckdb
 from relationship_explorer.build import DB_PATH, EXTRACTIONS_DIR
 from relationship_explorer.extraction import PROMPT_VERSION
 from relationship_explorer.extraction_eval import (
+    DRAFT_MODEL,
     LABELS_PATH,
     SAMPLE_PATH,
     post_key,
@@ -88,7 +89,9 @@ def main() -> None:
              if (key := post_key(post_id)) in labels}
     con.close()
     weights = {key: sample[key]["weight"] for key in labels}
-    runs = {run.parts[-3]: run for run in sorted(EXTRACTIONS_DIR.glob(f"*/{args.prompt_version}/{args.set}"))}
+    # The draft run is left out: the labels started from it, so it would score itself.
+    runs = {run.parts[-3]: run for run in sorted(EXTRACTIONS_DIR.glob(f"*/{args.prompt_version}/{args.set}"))
+            if run.parts[-3] != DRAFT_MODEL}
 
     if args.diff:
         if args.diff not in runs:
