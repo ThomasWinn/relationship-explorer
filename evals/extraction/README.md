@@ -29,9 +29,10 @@ flagged or not) that it stands for. For example, a flagged test comment from
 YouTube stands for 29 posts, and an unflagged one for 309. Weighted scores
 describe every post. Unweighted scores describe the sample.
 
-Prompt work reads only the 50 tuning posts. 3 test posts have been seen anyway: 2
-in an earlier draw that was discarded, while this guide was being written, and 1
-while testing the labeling page. None is used as an example here or in the prompt.
+Prompt work reads only the 50 tuning posts. Some test posts have been seen anyway: 2
+in an earlier draw that was discarded, while this guide was being written; 1 while
+testing the labeling page; and a few words each of 14 that a separate review session
+flagged, shown in its summary. None is used as an example here or in the prompt.
 
 ## How to label
 
