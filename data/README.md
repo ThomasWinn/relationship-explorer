@@ -144,6 +144,14 @@ subreddits and drops some fields; it does not change the post text.
   it's part of the link; no handle, display name or avatar.
 - **Cost:** free; signs in with an app password (`BLUESKY_HANDLE`,
   `BLUESKY_APP_PASSWORD`).
+- **Known weakness: few posts state a preference.** In Opus 5.5's drafts of the
+  eval posts (Dec 2026), about 4 Bluesky posts in 51 stated one, against 31 in 74
+  YouTube comments. The search words ("my husband", "marriage", "cheating", "red
+  flags") find posts that mention relationships, not ones that say what someone
+  wants in a partner; YouTube comments sit under dating videos. A later fetch
+  could search phrases that signal a preference ("dealbreaker for me", "I only
+  date", "my type is", "I won't date"). That would change the 57 Bluesky posts in
+  the extraction eval set, which would then be drafted and labeled again.
 
 ## Transcripts (private)
 
