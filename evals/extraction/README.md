@@ -100,7 +100,19 @@ posts get none. Label what the words say, not what you'd infer.
 - **Advice and "should" about partners count as the speaker's own.** "A partner
   with debt isn't a red flag" is indifferent, on money. "A man should pay" is wants.
 - **What one particular other person wants is a claim.** That covers a friend, an
-  ex, or the woman in the video ("She wants a man who earns triple what she does").
+  ex, or the woman in the video ("She wants a man who earns triple what she does"),
+  also when the post quotes her own words.
+- **A claim doesn't need the word "want".** What people choose, end up with or do
+  in dating is a claim too: "Once men have options, looks win every time" is a
+  claim on looks.
+- **Experience counts as evidence.** What the speaker says others wanted or did
+  with them in dating is a claim: "I'm bald and women still ask me out" is a
+  claim on looks. The speaker describing their own traits, life or luck is not a
+  claim, even when it hints at one: "I'm 5'7 and married" is no preference.
+- **Liking someone for a trait is a preference for that trait.** Saying you like,
+  prefer or are drawn to a person because of how they look or act is wants on
+  that topic: "The guy with glasses is way more my type" is wants on looks. Plain
+  praise with no pull toward the person, like "She's gorgeous", is no preference.
 - **A story counts when it says why someone was chosen or left.** "I dumped him
   because he lied constantly" is avoids, on personality.
 
@@ -136,7 +148,10 @@ that share the same quote, one per topic.
 
 ### One row per topic and stance
 
-If a post makes the same point twice, keep one row with the clearest quote.
+If a post makes the same point twice, keep one row with the clearest quote. But
+a sentence can make two different points on one topic, and then it's two rows:
+"I only date nurses, but nurses only date doctors" is wants and claims on
+income_or_job.
 
 ### No preference
 

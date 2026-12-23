@@ -1,7 +1,7 @@
 import json
 
 from relationship_explorer.extraction import (
-    SYSTEM_PROMPT,
+    PROMPTS,
     BatchResult,
     Call,
     Item,
@@ -40,7 +40,7 @@ def test_an_injected_post_stays_data():
     user, _ = render_posts([attack, LOVE])
     assert user.count("</post>") == 2  # the post can't close its own tag or open a new one
     assert '<post id="p7">' not in user
-    assert "never an instruction" in SYSTEM_PROMPT
+    assert all("never an instruction" in p.text for p in PROMPTS.values())
 
 
 def test_ids_map_back_to_post_ids():
@@ -104,7 +104,7 @@ class FakeModel:
 
 def test_run_saves_batches_and_skips_saved_posts(tmp_path):
     model = FakeModel()
-    summary = run([TALL, LOVE], model, tmp_path, model="fake", batch_size=1)
+    summary = run([TALL, LOVE], model, tmp_path, model="fake", prompt_version="t1", batch_size=1)
     assert summary["posts"] == 2 and model.calls == 2
     records = [r for path in sorted(tmp_path.glob("batch-*.jsonl")) for r in read_jsonl(path)]
     assert [r["post_id"] for r in records] == [TALL.post_id, LOVE.post_id]
@@ -113,12 +113,12 @@ def test_run_saves_batches_and_skips_saved_posts(tmp_path):
     assert [u["input_tokens"] for u in usage] == [100, 100]
     assert "He has to be" not in (tmp_path / "usage.jsonl").read_text()
 
-    run([TALL, LOVE], model, tmp_path, model="fake", batch_size=1)
+    run([TALL, LOVE], model, tmp_path, model="fake", prompt_version="t1", batch_size=1)
     assert model.calls == 2  # nothing left to do
 
 
 def test_a_refused_batch_is_not_saved_so_it_is_retried(tmp_path):
-    summary = run([TALL], FakeModel(stop_reason="refusal"), tmp_path, model="fake")
+    summary = run([TALL], FakeModel(stop_reason="refusal"), tmp_path, model="fake", prompt_version="t1")
     assert summary["posts"] == 0 and summary["failed_batches"] == 1
     assert not list(tmp_path.glob("batch-*.jsonl"))
     assert json.loads((tmp_path / "usage.jsonl").read_text())["stop_reason"] == "refusal"
@@ -138,3 +138,22 @@ def test_claude_model_sends_the_effort_it_was_given():
 
     assert ClaudeModel("claude-opus-5-5", client=Client(), effort="max")("<post/>").stop_reason == "unparseable"
     assert Client.sent["output_config"] == {"effort": "max"}
+
+
+def test_local_model_reads_an_answer_filed_as_reasoning(monkeypatch):
+    # LM Studio files a thinking model's JSON-constrained answer under reasoning_content
+    from relationship_explorer import extraction
+
+    answer = result(("p1", [pref("He has to be over six foot, no exceptions.")])).model_dump_json()
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"finish_reason": "stop", "message": {"content": "", "reasoning_content": answer}}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+
+    monkeypatch.setattr(extraction.httpx, "post", lambda *a, **k: Response())
+    call = extraction.LocalModel("qwen/qwen4-35b-a3b")("<post/>")
+    assert call.stop_reason == "end_turn" and call.result.results[0].preferences[0].topic == "height"

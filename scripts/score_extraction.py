@@ -2,9 +2,9 @@
 """Score each model's extraction run against the hand labels.
 
 Reads evals/extraction/labels.jsonl and every run saved under
-data/processed/extractions/<model>/<prompt version>/<set>/ for one prompt version
-(the current one unless --prompt-version says otherwise), and prints a row per
-model. "F1 (w)" counts each post as the posts it stands for in the corpus; the other
+data/processed/extractions/<model>/<prompt version>/<set>/, each model at its own
+prompt's current version (Claude models share one, Qwen has its own) unless
+--prompt-version names one for all, and prints a row per model. "F1 (w)" counts each post as the posts it stands for in the corpus; the other
 columns count each eval post once.
 
 --diff MODEL lists, for each tuning post the model got wrong, the rows it missed and
@@ -25,7 +25,7 @@ import sys
 import duckdb
 
 from relationship_explorer.build import DB_PATH, EXTRACTIONS_DIR
-from relationship_explorer.extraction import PROMPT_VERSION
+from relationship_explorer.extraction import PROMPTS, family
 from relationship_explorer.extraction_eval import (
     DRAFT_MODEL,
     LABELS_PATH,
@@ -36,7 +36,7 @@ from relationship_explorer.extraction_eval import (
 )
 from relationship_explorer.storage import read_jsonl
 
-COLUMNS = [("answered", 9), ("F1", 5), ("F1 (w)", 6), ("prec", 5), ("recall", 6), ("topic F1", 8),
+COLUMNS = [("prompt", 9), ("answered", 9), ("F1", 5), ("F1 (w)", 6), ("prec", 5), ("recall", 6), ("topic F1", 8),
            ("none ok", 7), ("dealbr.", 7), ("quote", 5), ("rejected", 8), ("$/1k posts", 10), ("s/batch", 7)]
 
 
@@ -72,7 +72,7 @@ def diff(labels: dict, predicted: dict, texts: dict) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--set", choices=["tune", "test"], default="tune")
-    parser.add_argument("--prompt-version", default=PROMPT_VERSION)
+    parser.add_argument("--prompt-version", help="score this version for every model")
     parser.add_argument("--diff", metavar="MODEL", help="list one model's mistakes on the tuning posts")
     args = parser.parse_args()
     if args.diff and args.set == "test":
@@ -90,27 +90,27 @@ def main() -> None:
     con.close()
     weights = {key: sample[key]["weight"] for key in labels}
     # The draft run is left out: the labels started from it, so it would score itself.
-    runs = {run.parts[-3]: run for run in sorted(EXTRACTIONS_DIR.glob(f"*/{args.prompt_version}/{args.set}"))
-            if run.parts[-3] != DRAFT_MODEL}
+    runs = {d.name: run for d in sorted(EXTRACTIONS_DIR.iterdir()) if d.is_dir() and d.name != DRAFT_MODEL
+            if (run := d / (args.prompt_version or PROMPTS[family(d.name)].version) / args.set).is_dir()}
 
     if args.diff:
         if args.diff not in runs:
-            sys.exit(f"No {args.set} run for {args.diff} with prompt {args.prompt_version}.")
+            sys.exit(f"No {args.set} run for {args.diff} with its current prompt.")
         diff(labels, predictions(runs[args.diff]), texts)
         return
 
     total = sum(r["split"] == args.set for r in sample.values())
     rows = sum(len(p) for p in labels.values())
-    print(f"{args.set} set, prompt {args.prompt_version}: {len(labels)} of {total} posts labeled, {rows} preferences\n")
+    print(f"{args.set} set: {len(labels)} of {total} posts labeled, {rows} preferences\n")
     if not runs:
-        sys.exit(f"No runs with prompt {args.prompt_version} yet.")
+        sys.exit("No runs with these prompts yet.")
     width = max(len(m) for m in runs)
     print(f"{'model':{width}}  " + "  ".join(f"{name:>{w}}" for name, w in COLUMNS))
     for model, run in runs.items():
         predicted = predictions(run)
         plain, weighted = score(labels, predicted, texts), score(labels, predicted, texts, weights)
         usage = run_costs(list(read_jsonl(run / "usage.jsonl"))) if (run / "usage.jsonl").exists() else {}
-        values = [f"{len(predicted.keys() & labels.keys())}/{len(labels)}", show(plain["f1"]), show(weighted["f1"]),
+        values = [run.parts[-2], f"{len(predicted.keys() & labels.keys())}/{len(labels)}", show(plain["f1"]), show(weighted["f1"]),
                   show(plain["precision"]), show(plain["recall"]), show(plain["topic_f1"]),
                   show(plain["no_preference_right"]), show(plain["dealbreaker_agreement"]),
                   show(plain["quote_overlap"]), show(usage.get("rejected_rate")),

@@ -26,7 +26,6 @@ from relationship_explorer.extraction_eval import EVAL_DIR
 from relationship_explorer.schema import ExtractedPreference, Gender, Stance, Topic
 from relationship_explorer.storage import read_jsonl
 
-PROMPT_NAME = "v2"
 BATCH_SIZE = 20
 MAX_TOKENS = 16000
 EFFORT = "low"
@@ -35,7 +34,7 @@ LOCAL_URL = "http://127.0.0.1:1234/v1"  # LM Studio's server
 _readme = (EVAL_DIR / "README.md").read_text()
 GUIDE = _readme[_readme.index("## Labeling guide"):_readme.index("## Label format")].strip()
 
-SYSTEM_PROMPT = f"""You label social media posts for a research project on what people say they want in a dating partner. \
+_INSTRUCTIONS = """You label social media posts for a research project on what people say they want in a dating partner. \
 Each post is a YouTube comment or a Bluesky post. For every post, list each preference or claim it states, following \
 the labeling guide below exactly. Most posts state none.
 
@@ -49,14 +48,45 @@ preference give:
 for character. Rows from one sentence share it;
 - topic and stance, as the guide defines them;
 - dealbreaker: true or false for wants and avoids, null for indifferent and claims;
-- speaker_gender and speaker_age: only when the post states them about the speaker, otherwise null.
+- speaker_gender and speaker_age: only when the post states them about the speaker, otherwise null."""
 
-<labeling_guide>
-{GUIDE}
-</labeling_guide>"""
 
-# Any edit to the prompt or the guide gives a new version, so runs never mix prompts.
-PROMPT_VERSION = f"{PROMPT_NAME}-{hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()[:6]}"
+@dataclass(frozen=True)
+class Prompt:
+    name: str
+    text: str
+
+    @property
+    def version(self) -> str:
+        """Any edit to the prompt or the guide gives a new version, so runs never mix prompts."""
+        return f"{self.name}-{hashlib.sha256(self.text.encode()).hexdigest()[:6]}"
+
+
+def _prompt(name: str, *extra: str) -> Prompt:
+    return Prompt(name, "\n\n".join([_INSTRUCTIONS, *extra, f"<labeling_guide>\n{GUIDE}\n</labeling_guide>"]))
+
+
+# Haiku and Sonnet share one prompt. Qwen, from another family, gets its own, tuned on its own mistakes.
+# Steps for the mistakes only Qwen made on the tuning posts: skipped claims, clipped quotes, repeated rows,
+# and empty dealbreakers.
+QWEN_STEPS = """Work through each post like this:
+1. Read it one sentence at a time.
+2. For each sentence, ask: does it say what the speaker wants or avoids in a partner, that something doesn't \
+matter to them, or what other people want or do in dating? Each yes is a row. Statements about what women or men \
+want or do are claims, and posts make them often.
+3. Give each topic and stance once per post. Never repeat a topic and stance.
+4. Quote the whole sentence that makes the point, copied exactly as the post writes it, spelling and punctuation \
+included.
+5. For wants and avoids, dealbreaker is true or false, never null."""
+
+PROMPTS = {"claude": _prompt("v4"), "qwen": _prompt("q2", QWEN_STEPS)}
+# Qwen labels a post or two of a batch and then stops, so it gets one post per request.
+BATCH_SIZES = {"claude": BATCH_SIZE, "qwen": 1}
+
+
+def family(model: str) -> str:
+    """Which prompt a model gets: Claude models share one, and a local model gets Qwen's."""
+    return "claude" if model.startswith("claude-") else "qwen"
 
 # USD per million tokens: (input, output, cache read, cache write). Local models cost nothing.
 PRICES = {
@@ -182,17 +212,18 @@ def cost(model: str, call: Call) -> float:
 class ClaudeModel:
     """Claude with structured outputs. The SDK traces each call to Langfuse itself, without post text."""
 
-    def __init__(self, model: str, client=None, effort: str = EFFORT):
+    def __init__(self, model: str, client=None, effort: str = EFFORT, prompt: Prompt | None = None):
         import anthropic
 
         self.model, self.client, self.effort = model, client or anthropic.Anthropic(), effort
+        self.prompt = prompt or PROMPTS["claude"]
 
     def __call__(self, user: str) -> Call:
         try:
             response = self.client.messages.parse(
                 model=self.model,
                 max_tokens=MAX_TOKENS,
-                system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+                system=[{"type": "text", "text": self.prompt.text, "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": "user", "content": user}],
                 output_config={"effort": self.effort},
                 output_format=BatchResult,
@@ -213,14 +244,15 @@ class ClaudeModel:
 class LocalModel:
     """A model served by LM Studio on this machine, through its OpenAI-style endpoint."""
 
-    def __init__(self, model: str, langfuse=None, base_url: str = LOCAL_URL):
+    def __init__(self, model: str, langfuse=None, base_url: str = LOCAL_URL, prompt: Prompt | None = None):
         self.model, self.langfuse, self.base_url = model, langfuse, base_url
+        self.prompt = prompt or PROMPTS["qwen"]
 
     def __call__(self, user: str) -> Call:
         body = {
             "model": self.model,
             "temperature": 0,
-            "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}],
+            "messages": [{"role": "system", "content": self.prompt.text}, {"role": "user", "content": user}],
             "response_format": {"type": "json_schema", "json_schema": {
                 "name": "batch_result", "strict": True, "schema": BatchResult.model_json_schema(),
             }},
@@ -239,8 +271,11 @@ class LocalModel:
                 generation.update(usage_details={"input": usage.get("prompt_tokens", 0),
                                                  "output": usage.get("completion_tokens", 0)},
                                   metadata={"finish_reason": choice.get("finish_reason")})
+        # LM Studio can file a thinking model's whole JSON-constrained answer as reasoning
+        message = choice["message"]
+        text = message.get("content") or message.get("reasoning_content") or ""
         try:
-            result = BatchResult.model_validate_json(choice["message"]["content"]) if stop == "end_turn" else None
+            result = BatchResult.model_validate_json(text) if stop == "end_turn" else None
         except ValidationError:
             result, stop = None, "unparseable"
         return Call(result=result, stop_reason=stop, input_tokens=usage.get("prompt_tokens", 0),
@@ -251,7 +286,7 @@ def saved_post_ids(out_dir: Path) -> set[str]:
     return {r["post_id"] for path in out_dir.glob("batch-*.jsonl") for r in read_jsonl(path)}
 
 
-def run(items: list[Item], call_model: Callable[[str], Call], out_dir: Path, model: str,
+def run(items: list[Item], call_model: Callable[[str], Call], out_dir: Path, model: str, prompt_version: str,
         batch_size: int = BATCH_SIZE, langfuse=None) -> dict:
     """Extract every item not yet saved in out_dir, one batch file per answered batch.
 
@@ -268,7 +303,7 @@ def run(items: list[Item], call_model: Callable[[str], Call], out_dir: Path, mod
         batch = todo[start:start + batch_size]
         user, ids = render_posts(batch)
         span = (langfuse.start_as_current_observation(
-                    name="extract-batch", metadata={"model": model, "prompt_version": PROMPT_VERSION,
+                    name="extract-batch", metadata={"model": model, "prompt_version": prompt_version,
                                                     "posts": len(batch)})
                 if langfuse else contextlib.nullcontext())
         with span as observation:
@@ -293,7 +328,7 @@ def run(items: list[Item], call_model: Callable[[str], Call], out_dir: Path, mod
             at = usage["at"]
             with (out_dir / f"{name}.jsonl").open("w") as f:
                 for r in outcome.records:
-                    f.write(json.dumps({**r, "model": model, "prompt_version": PROMPT_VERSION, "extracted_at": at},
+                    f.write(json.dumps({**r, "model": model, "prompt_version": prompt_version, "extracted_at": at},
                                        ensure_ascii=False) + "\n")
             next_batch += 1
         else:

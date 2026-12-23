@@ -11,6 +11,9 @@ already saved, so a stopped run picks up where it left off.
 effort saves under <model>-<effort>, so it never mixes with the comparison's runs:
 claude-opus-5-5 at max effort drafts the labels on the labeling page.
 
+Claude models share one prompt and get 20 posts per request; a local model gets
+Qwen's prompt and one post per request (see PROMPTS in extraction.py).
+
 Models whose id starts with "claude-" go to the Claude API (reads ANTHROPIC_API_KEY
 from .env). Any other id goes to LM Studio's local server on 127.0.0.1:1234, which
 must be running. Batches are traced in Langfuse when its keys are in .env, with token
@@ -18,7 +21,7 @@ counts and no post text.
 
 Usage:
     uv run python scripts/extract_preferences.py --model claude-haiku-5-5 --set tune
-    uv run python scripts/extract_preferences.py --model qwen4-35b-a3b --set tune --limit 20
+    uv run python scripts/extract_preferences.py --model qwen/qwen4-35b-a3b --set tune --limit 20
     uv run python scripts/extract_preferences.py --model claude-opus-5-5 --effort max --batch-size 5 --set test
 """
 
@@ -32,12 +35,13 @@ from dotenv import load_dotenv
 
 from relationship_explorer.build import DB_PATH, EXTRACTIONS_DIR
 from relationship_explorer.extraction import (
-    BATCH_SIZE,
+    BATCH_SIZES,
     EFFORT,
-    PROMPT_VERSION,
+    PROMPTS,
     ClaudeModel,
     Item,
     LocalModel,
+    family,
     run,
 )
 from relationship_explorer.extraction_eval import SAMPLE_PATH, post_key
@@ -66,7 +70,7 @@ def main() -> None:
     p.add_argument("--set", choices=["tune", "test", "all"], default="tune")
     p.add_argument("--limit", type=int, help="extract at most this many posts")
     p.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], default=EFFORT)
-    p.add_argument("--batch-size", type=int, default=BATCH_SIZE)
+    p.add_argument("--batch-size", type=int, help="posts per request (default: 20 for Claude, 1 for Qwen)")
     args = p.parse_args()
 
     load_dotenv()
@@ -75,16 +79,19 @@ def main() -> None:
         from langfuse import get_client
 
         langfuse = get_client()  # also collects the Anthropic SDK's own spans
+    prompt = PROMPTS[family(args.model)]
     if args.model.startswith("claude-"):
-        call_model = ClaudeModel(args.model, effort=args.effort)
+        call_model = ClaudeModel(args.model, effort=args.effort, prompt=prompt)
     else:
-        call_model = LocalModel(args.model, langfuse)
+        call_model = LocalModel(args.model, langfuse, prompt=prompt)
 
     items = load_items(args.set)[: args.limit]
-    name = args.model if args.effort == EFFORT else f"{args.model}-{args.effort}"
-    out_dir = EXTRACTIONS_DIR / name / PROMPT_VERSION / args.set
-    print(f"{args.model}, prompt {PROMPT_VERSION}, set {args.set}: {len(items)} posts -> {out_dir}")
-    summary = run(items, call_model, out_dir, args.model, batch_size=args.batch_size, langfuse=langfuse)
+    label = args.model.rsplit("/", 1)[-1]  # LM Studio ids can carry a publisher: qwen/qwen4-35b-a3b
+    name = label if args.effort == EFFORT else f"{label}-{args.effort}"
+    out_dir = EXTRACTIONS_DIR / name / prompt.version / args.set
+    print(f"{args.model}, prompt {prompt.version}, set {args.set}: {len(items)} posts -> {out_dir}")
+    summary = run(items, call_model, out_dir, label, prompt.version,
+                  batch_size=args.batch_size or BATCH_SIZES[family(args.model)], langfuse=langfuse)
     if langfuse:
         langfuse.flush()
     print(f"\n{summary['posts']} posts extracted, {summary['preferences']} preferences, "
