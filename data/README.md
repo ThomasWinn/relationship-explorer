@@ -17,7 +17,7 @@ uv run python scripts/fetch_bluesky.py         # Bluesky: posts per keyword
 uv run python scripts/transcribe_videos.py     # Gemini transcripts (stops after --max-hours, default 7.5)
 # speed dating: download once, with the commands in its section below (HCMST is in the repo)
 uv run python scripts/build_db.py              # build posts and videos (later steps need them)
-uv run python scripts/extract_preferences.py --model claude-haiku-5-5 --set all   # preferences
+uv run python scripts/extract_preferences.py --model claude-sonnet-5-6 --set all   # preferences (about $11; see DESIGN.md)
 uv run python scripts/embed_posts.py           # embeddings for YouTube and Bluesky posts
 uv run python scripts/build_db.py              # rebuild, now with preferences and embeddings
 ```

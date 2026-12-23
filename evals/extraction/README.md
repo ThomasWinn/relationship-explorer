@@ -251,6 +251,20 @@ nothing. The other columns:
 | dealbr. | Of matched wants and avoids you gave a dealbreaker, the share where the model agrees |
 | quote | Of matched rows, the share whose quotes overlap yours by at least half |
 | rejected | Rows the model gave that failed checks (quote not in the post, a repeated topic and stance), as a share of all it gave |
-| $/1k posts, s/batch | Cost per 1,000 posts and seconds per batch of 20 |
+| $/1k posts, s/batch | Cost per 1,000 posts, and seconds per request (20 posts for Claude models, 1 for Qwen) |
+
+Below the table, each F1 gets a 95% range from 2,000 resamples of the posts, and
+each model's gap to the best F1 on the same resamples. A model whose gap range stays
+below zero is **clearly behind** the best; otherwise the two are within noise of each
+other. On 100 test posts a range is about ±0.1 wide, so small gaps settle nothing.
 
 `--diff` refuses the test set: prompt work reads only tuning posts.
+
+### The fresh check
+
+The eval posts lean toward ones with preference keywords, so their precision says
+little about the ordinary posts that make up most of the corpus. `--set fresh` runs a
+model on 200 random posts outside the eval sample, with a fixed seed. Nobody labeled
+them, but precision needs only the rows a model gave: a separate Claude session,
+told nothing about which model wrote which row, judges each row right, wrong or
+unsure against this guide. Recall can't be checked this way.

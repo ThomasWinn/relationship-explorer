@@ -125,7 +125,8 @@ Each record says what was chosen, what was rejected, and the number or fact that
 
 - **Chose:** `looks` and `race_or_ethnicity` join the 15 topics.
 - **Why:** of about 30 preferences in the 50 tuning posts, about 8 fit no topic: 3 on race or ethnicity, 2 on looks. That's over a quarter in `other`, against the 15% that would trigger a review. Adding them before the drafts means no relabeling later.
-- **Still open:** the list is checked once more after the tuning labels, and then frozen before the test posts are labeled.
+- **Frozen (Dec 21):** after the tuning labels, `other` held 6 of 30 rows with no theme in common, so the 17 topics were frozen as they are before the test posts were labeled.
+- **Open (Dec 23):** in the full run, 954 of 3,080 rows (31%) are `other`, past the 15% mark. A sample shows three themes no topic covers: commitment and marriage, opting out of dating, and how people behave while dating (texting, ghosting, keeping options open). New topics would mean relabeling the eval set, so it waits for week 4, when Reddit's rows show whether the same themes lead there too.
 
 ### The extraction eval draws 70% of its posts from keyword-flagged ones (Dec 19, 2026)
 
@@ -178,3 +179,52 @@ Each record says what was chosen, what was rejected, and the number or fact that
 - **Rejected:** the 2009-2015 panel of 4,002 adults. It was fielded before Tinder launched (2012), comes as separate files with different variable names, and would mainly add a comparison of how couples met in 2009 and 2017.
 - **Why it matters:** the posts the explorer weighs are mostly from the app era. In 2017, 70 of the 3,394 people asked how they met their partner (or last partner) said through a phone app, and 191 through a dating site.
 - **Terms:** Open Data Commons Attribution 1.0, plus Stanford's data use agreement (cite it, charge no fee, don't identify anyone, tell the contact person about work that uses it). The data file and codebook (4.6 MB) are committed in `data/raw/hcmst/`.
+
+### What counts as a preference: stated preferences and claims (Dec 19, 2026)
+
+- **Chose:** a row for each preference a post states (wants, avoids, or "doesn't matter to me") and each claim about what other people want or do in dating, each tied to one of 17 topics. Reactions, insults, questions and plain descriptions give nothing.
+- **Why:** claims are most of what people say about dating online ("women only swipe on tall guys"), and they're what the explorer tests against the surveys. Leaving them out would keep the rows that are easiest to label and drop the ones the app exists to check.
+- **The definition is one text:** the labeling guide in `evals/extraction/README.md`. The extraction prompt is built from it, so the labeler and the models follow the same words, and any edit to it gives the prompt a new version.
+
+### Eval labels are stored as hashed ids and character offsets (Dec 19, 2026)
+
+- **Chose:** `evals/extraction/labels.jsonl` keeps each post as `sha256(post_id)[:16]` and each quote as start and end offsets into the post's text. The scorer rebuilds texts and quotes from the local database.
+- **Why:** the repo goes public in week 5. Post text can't go in it, and Bluesky post ids contain the author's DID. The labels can be published as they are.
+- **Cost:** someone without the raw data can read the scores but not check a label against its post.
+
+### Post text is data, never instructions (Dec 19, 2026)
+
+- **Chose:** each post goes inside a `<post>` tag under a short id, and the prompt says a post that tells the model to ignore its instructions is just a post that states no preference. Output must match a fixed schema, every quote must be a substring of its own post, and rows that fail are dropped and counted as rejected. A test sends an injected post through the pipeline.
+- **Why:** the posts are written by strangers, and the extracted rows feed charts. A post that steers the model can at most give that one post wrong rows, which the quote check makes hard to fabricate and the rejected count makes visible.
+- **Rejected:** screening posts for injection text first. Posts that quote prompts or talk about AI are ordinary data here, and a screen would drop them.
+
+### Extraction prompts: one for Claude models, one for Qwen (Dec 23, 2026)
+
+- **Chose:** the Claude models share one prompt, the instructions plus the labeling guide (`v4-9af998`). Qwen, from another family, gets the same guide plus a five-step checklist for mistakes only it made (`q2-edabc2`), and with thinking on, the output schema in the prompt as well (`q2t-ade06d`).
+- **How it was tuned:** up to three rounds per prompt, on the 50 tuning posts only. Each round ran every model, read its misses with `--diff`, and added only rules a human labeler would also get, for mistakes that two or more models made on two or more posts. Examples are invented, on other topics and wording than the posts that prompted them. Round 3 moved nothing and was dropped, so the final prompts are round 2's.
+- **Rules added to the guide:** a claim doesn't need the word "want"; what others did with the speaker is a claim, but the speaker describing themselves isn't; liking someone for a trait is a preference for it; one sentence can hold two stances on a topic; quoting the person in the video still makes a claim.
+- **Tuning F1, round 0 to round 2:** Haiku 5.5 0.72 to 0.73, Sonnet 5.5 0.745 to 0.852, Qwen 0.61 to 0.69 (0.79 with thinking).
+- **Fixes to how Qwen is called, not counted as rounds:** one post per request, since it stopped after a post or two of 20; answers read from `reasoning_content`, where LM Studio files them; and thinking at temperature 0.6 with an 8,000-token cap, since at 0 it looped without end on one post.
+- **Rejected:** tuning posts' own words as examples (the model gets those posts right from the answer, and the guide is public); letting a model rewrite the prompt automatically (it fits 50 posts quickly); one prompt for every family (the comparison would measure the prompt as much as the model).
+- **Limits:** the tuning posts hold 30 rows, so a round's gain is partly noise and partly fit. Sonnet 5.5 shows it: 0.852 on the tuning posts, 0.660 on test.
+
+### Extraction model: Claude Sonnet 5.6 at low effort (Dec 23, 2026)
+
+- **Chose:** `claude-sonnet-5-6`, effort low, with the Claude prompt `v4-9af998`, for the YouTube and Bluesky posts. The full run of 11,441 posts cost $11.05 and gave 3,080 rows, with no failed requests. In SQL, every quote is a substring of its post.
+- **The rule, set before the test set was scored:** precision at least 0.85 and recall at least 0.70 on the 100 test posts, then the cheapest model that isn't clearly behind the best F1, meaning the 95% range of its gap, over 2,000 paired resamples of the posts, stays below zero.
+
+| Model (test posts) | F1 [95% range] | Precision | Recall | Fresh-check precision | $ per 1k posts* |
+|---|---|---|---|---|---|
+| Opus 5.6 | 0.862 [0.79, 0.93] | 0.979 | 0.770 | 0.88 to 1.00 | 1.65 |
+| **Sonnet 5.6** | **0.850 [0.79, 0.91]** | **0.923** | **0.787** | **0.77 to 0.97** | **1.13** |
+| Qwen 4 35B-A3B, thinking | 0.713 [0.60, 0.81] | 0.900 | 0.590 | 0.70 to 0.86 | 0 (about 8 s a post) |
+| Sonnet 5.5 | 0.660 [0.52, 0.79] | 0.889 | 0.525 | 0.79 to 0.91 | 0.60 |
+| Haiku 5.5 | 0.650 [0.52, 0.77] | 0.661 | 0.639 | 0.54 to 0.70 | 0.05 |
+| Qwen 4 35B-A3B | 0.536 [0.38, 0.67] | 0.722 | 0.426 | 0.38 to 0.59 | 0 |
+
+\* On the 200 fresh posts, which look like the corpus. The fresh check ranges count the judge's "unsure" rows as wrong, then as right.
+
+- **Why Sonnet 5.6:** it and Opus 5.6 are the only models past both bars. Its gap to Opus is −0.012 [−0.09, +0.07], within noise, and it costs about 30% less.
+- **Rejected:** Opus 5.6, the best F1 and the only model with no wrong rows in the fresh check, at about 45% more and not clearly better; it's the pick if precision matters more than cost. Sonnet 5.5, Haiku 5.5 and both Qwen settings are clearly behind. Haiku would put about a third wrong rows into the corpus. Qwen with thinking is free but misses 4 of every 10 rows and needs 13 to 25 hours on this Mac.
+- **Caveats:** the labels began as Opus 5.5's drafts, so Claude models, and Opus most, have an edge over Qwen. Sonnet 5.6 and Opus 5.6 were released Dec 21 and got the Claude prompt as tuned on Haiku and Sonnet 5.5, with no rounds of their own. The fresh-check judge is a Claude session, blind to which model wrote each row but perhaps partial to Claude's style.
+- **For week 4:** Reddit has 522,396 posts, 46 times as many. At the fresh-set rate, Sonnet 5.6 would cost about $590 there, or about half that through the Batch API, and Haiku about $26. The choice between a cheaper model, batch pricing, and a filter that drops posts unlikely to state a preference belongs to week 4's routing comparison.
