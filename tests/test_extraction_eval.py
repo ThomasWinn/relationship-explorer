@@ -188,3 +188,19 @@ def test_run_costs_come_from_the_usage_log():
     ]
     assert run_costs(usage) == {"cost_per_1000_posts": 1.5, "seconds_per_batch": 5.0,
                                 "rejected_rate": 0.1, "failed_batches": 1}
+
+
+def test_bootstrap_scores_every_run_on_the_same_resampled_posts():
+    from relationship_explorer.extraction_eval import bootstrap_f1, interval
+
+    row = {"topic": "height", "stance": "wants", "dealbreaker": True, "start": 0, "end": 4}
+    labels = {"a": [row], "b": [], "c": [row], "d": [row]}
+    texts = {"a": "tall guy", "b": "hi", "c": "tall guy", "d": "tall guy"}
+    right = {k: [{**row, "quote": "tall"}] for k in ("a", "c", "d")}
+    half = {"a": [{**row, "quote": "tall"}]}
+    draws = bootstrap_f1(labels, {"right": right, "half": half, "same": right}, texts, draws=200)
+    assert len(draws["right"]) == len(draws["half"]) <= 200
+    assert set(draws["right"]) == {1.0} and draws["same"] == draws["right"]  # paired: same posts each draw
+    assert all(h <= r for h, r in zip(draws["half"], draws["right"], strict=True))
+    low, high = interval(draws["half"])
+    assert 0 <= low < high <= 1

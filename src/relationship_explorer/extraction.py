@@ -30,6 +30,8 @@ BATCH_SIZE = 20
 MAX_TOKENS = 16000
 EFFORT = "low"
 LOCAL_URL = "http://127.0.0.1:1234/v1"  # LM Studio's server
+# Thinking at temperature 0 can loop without end, so Qwen thinks with its own recommended sampling, capped.
+THINKING_SAMPLING = {"temperature": 0.6, "top_p": 0.95, "max_tokens": 8000}
 
 _readme = (EVAL_DIR / "README.md").read_text()
 GUIDE = _readme[_readme.index("## Labeling guide"):_readme.index("## Label format")].strip()
@@ -85,14 +87,19 @@ BATCH_SIZES = {"claude": BATCH_SIZE, "qwen": 1}
 
 
 def family(model: str) -> str:
-    """Which prompt a model gets: Claude models share one, and a local model gets Qwen's."""
-    return "claude" if model.startswith("claude-") else "qwen"
+    """Which prompt a model gets: Claude models share one; a local model gets Qwen's, or with thinking, Qwen's
+    thinking prompt."""
+    if model.startswith("claude-"):
+        return "claude"
+    return "qwen-thinking" if model.endswith("-thinking") else "qwen"
 
 # USD per million tokens: (input, output, cache read, cache write). Local models cost nothing.
 PRICES = {
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
     "claude-sonnet-5-5": (2.00, 10.00, 0.10, 2.50),
+    "claude-sonnet-5-6": (2.00, 10.00, 0.10, 2.50),
     "claude-opus-5-5": (4.00, 20.00, 0.20, 5.00),
+    "claude-opus-5-6": (4.00, 20.00, 0.20, 5.00),
 }
 
 
@@ -120,6 +127,20 @@ class BatchResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     results: list[PostResult]
+
+
+class OnePost(BaseModel):
+    """Qwen's answer with thinking on: the rows of the one post it was sent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    preferences: list[RawPreference]
+
+
+# With thinking on, LM Studio can't hold Qwen to a schema without making it answer before it thinks,
+# so the prompt carries the schema.
+PROMPTS["qwen-thinking"] = Prompt("q2t", PROMPTS["qwen"].text + "\n\nThink it through first. Then answer with JSON "
+                                  "only, matching this schema:\n" + json.dumps(OnePost.model_json_schema()))
 
 
 @dataclass(frozen=True)
@@ -241,22 +262,41 @@ class ClaudeModel:
         )
 
 
+
+def _one_post_answer(content: str) -> BatchResult:
+    """Read Qwen's thinking answer for the one post it was sent, whose id is p1.
+
+    Asked for {"preferences": [...]}, it sometimes nests the rows under the post's id,
+    or uses the batch shape the shared instructions describe. All three carry the same
+    rows, so all three are read. The answer may sit in a code fence.
+    """
+    data = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip()))
+    if isinstance(data, dict) and "results" in data:
+        return BatchResult.model_validate(data)
+    if isinstance(data, dict) and list(data) == ["p1"]:
+        data = data["p1"]
+    return BatchResult(results=[PostResult(id="p1", preferences=OnePost.model_validate(data).preferences)])
+
 class LocalModel:
     """A model served by LM Studio on this machine, through its OpenAI-style endpoint."""
 
-    def __init__(self, model: str, langfuse=None, base_url: str = LOCAL_URL, prompt: Prompt | None = None):
-        self.model, self.langfuse, self.base_url = model, langfuse, base_url
-        self.prompt = prompt or PROMPTS["qwen"]
+    def __init__(self, model: str, langfuse=None, base_url: str = LOCAL_URL, prompt: Prompt | None = None,
+                 thinking: bool = False):
+        self.model, self.langfuse, self.base_url, self.thinking = model, langfuse, base_url, thinking
+        self.prompt = prompt or PROMPTS["qwen-thinking" if thinking else "qwen"]
 
     def __call__(self, user: str) -> Call:
         body = {
             "model": self.model,
             "temperature": 0,
             "messages": [{"role": "system", "content": self.prompt.text}, {"role": "user", "content": user}],
-            "response_format": {"type": "json_schema", "json_schema": {
-                "name": "batch_result", "strict": True, "schema": BatchResult.model_json_schema(),
-            }},
         }
+        if self.thinking:
+            body.update(THINKING_SAMPLING)
+        else:
+            body["response_format"] = {"type": "json_schema", "json_schema": {
+                "name": "batch_result", "strict": True, "schema": BatchResult.model_json_schema(),
+            }}
         trace = (self.langfuse.start_as_current_observation(name="lmstudio.chat.completions", as_type="generation",
                                                             model=self.model)
                  if self.langfuse else contextlib.nullcontext())
@@ -271,12 +311,15 @@ class LocalModel:
                 generation.update(usage_details={"input": usage.get("prompt_tokens", 0),
                                                  "output": usage.get("completion_tokens", 0)},
                                   metadata={"finish_reason": choice.get("finish_reason")})
-        # LM Studio can file a thinking model's whole JSON-constrained answer as reasoning
         message = choice["message"]
-        text = message.get("content") or message.get("reasoning_content") or ""
         try:
-            result = BatchResult.model_validate_json(text) if stop == "end_turn" else None
-        except ValidationError:
+            if stop != "end_turn":
+                result = None
+            elif self.thinking:
+                result = _one_post_answer(message.get("content") or "")
+            else:  # LM Studio can file a thinking model's whole JSON-constrained answer as reasoning
+                result = BatchResult.model_validate_json(message.get("content") or message.get("reasoning_content") or "")
+        except ValueError:  # bad JSON, or JSON that isn't the schema
             result, stop = None, "unparseable"
         return Call(result=result, stop_reason=stop, input_tokens=usage.get("prompt_tokens", 0),
                     output_tokens=usage.get("completion_tokens", 0))

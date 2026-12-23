@@ -5,7 +5,8 @@ Reads evals/extraction/labels.jsonl and every run saved under
 data/processed/extractions/<model>/<prompt version>/<set>/, each model at its own
 prompt's current version (Claude models share one, Qwen has its own) unless
 --prompt-version names one for all, and prints a row per model. "F1 (w)" counts each post as the posts it stands for in the corpus; the other
-columns count each eval post once.
+columns count each eval post once. Below the table, each F1 gets a 95% range from
+resampling the posts, with each model's gap to the best on the same resamples.
 
 --diff MODEL lists, for each tuning post the model got wrong, the rows it missed and
 the rows it added, with their quotes, for prompt work. It refuses the test set: test
@@ -30,6 +31,8 @@ from relationship_explorer.extraction_eval import (
     DRAFT_MODEL,
     LABELS_PATH,
     SAMPLE_PATH,
+    bootstrap_f1,
+    interval,
     post_key,
     run_costs,
     score,
@@ -106,9 +109,11 @@ def main() -> None:
         sys.exit("No runs with these prompts yet.")
     width = max(len(m) for m in runs)
     print(f"{'model':{width}}  " + "  ".join(f"{name:>{w}}" for name, w in COLUMNS))
+    f1s, predicted_by = {}, {}
     for model, run in runs.items():
-        predicted = predictions(run)
+        predicted = predicted_by[model] = predictions(run)
         plain, weighted = score(labels, predicted, texts), score(labels, predicted, texts, weights)
+        f1s[model] = plain["f1"]
         usage = run_costs(list(read_jsonl(run / "usage.jsonl"))) if (run / "usage.jsonl").exists() else {}
         values = [run.parts[-2], f"{len(predicted.keys() & labels.keys())}/{len(labels)}", show(plain["f1"]), show(weighted["f1"]),
                   show(plain["precision"]), show(plain["recall"]), show(plain["topic_f1"]),
@@ -116,6 +121,20 @@ def main() -> None:
                   show(plain["quote_overlap"]), show(usage.get("rejected_rate")),
                   show(usage.get("cost_per_1000_posts")), show(usage.get("seconds_per_batch"))]
         print(f"{model:{width}}  " + "  ".join(f"{v:>{w}}" for v, (_, w) in zip(values, COLUMNS, strict=True)))
+
+    if len(runs) > 1 and None not in f1s.values():
+        draws = bootstrap_f1(labels, predicted_by, texts)
+        best = max(f1s, key=f1s.get)
+        print(f"\nF1 with its 95% range over {len(draws[best]):,} resamples of these posts, and the gap to the best "
+              "F1 on the same resamples. A gap whose range stays below zero is clearly behind.")
+        for model in runs:
+            low, high = interval(draws[model])
+            line = f"{model:{width}}  {f1s[model]:.3f} [{low:.2f}, {high:.2f}]"
+            if model != best:
+                gap_low, gap_high = interval([a - b for a, b in zip(draws[model], draws[best], strict=True)])
+                line += (f"   gap {f1s[model] - f1s[best]:+.3f} [{gap_low:+.2f}, {gap_high:+.2f}]"
+                         + ("  clearly behind" if gap_high < 0 else ""))
+            print(line)
 
 
 if __name__ == "__main__":

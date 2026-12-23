@@ -157,3 +157,35 @@ def test_local_model_reads_an_answer_filed_as_reasoning(monkeypatch):
     monkeypatch.setattr(extraction.httpx, "post", lambda *a, **k: Response())
     call = extraction.LocalModel("qwen/qwen4-35b-a3b")("<post/>")
     assert call.stop_reason == "end_turn" and call.result.results[0].preferences[0].topic == "height"
+
+
+def test_local_model_with_thinking_reads_one_posts_rows_from_its_answer(monkeypatch):
+    # With thinking on there's no JSON grammar, so the answer is one post's rows, maybe fenced
+    from relationship_explorer import extraction
+
+    sent = {}
+    rows = {"preferences": [pref("He has to be over six foot, no exceptions.")]}
+    # the rows it was asked for, fenced; the same rows under the post's id; or the batch shape the instructions describe
+    answers = [f"```json\n{json.dumps(rows)}\n```", json.dumps({"p1": rows}),
+               json.dumps({"results": [{"id": "p1", **rows}]})]
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"finish_reason": "stop", "message": {"content": answers.pop(0), "reasoning_content": "hmm"}}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 50}}
+
+    def post(url, json, timeout):
+        sent.update(json)
+        return Response()
+
+    monkeypatch.setattr(extraction.httpx, "post", post)
+    model = extraction.LocalModel("qwen/qwen4-35b-a3b", thinking=True)
+    for _ in range(3):
+        call = model("<post/>")
+        assert call.stop_reason == "end_turn" and call.result.results[0].id == "p1"
+        assert call.result.results[0].preferences[0].topic == "height"
+    assert "response_format" not in sent and sent["messages"][0]["content"] == PROMPTS["qwen-thinking"].text
+    assert sent["max_tokens"] and sent["temperature"] > 0  # thinking at temperature 0 can loop

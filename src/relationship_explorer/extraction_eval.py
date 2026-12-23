@@ -5,6 +5,7 @@ the author's DID and this directory goes public.
 """
 
 import hashlib
+import random
 import re
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
@@ -167,6 +168,32 @@ def score(labels: dict[str, list[dict]], predictions: dict[str, list[dict]], tex
         "dealbreaker_agreement": _ratio(c["dealbreakers_same"], c["dealbreakers"]),
         "quote_overlap": _ratio(c["quotes_close"], c["tp"]),
     }
+
+
+def bootstrap_f1(labels: dict[str, list[dict]], runs: dict[str, dict[str, list[dict]]], texts: dict[str, str],
+                 draws: int = 2000, seed: int = 0) -> dict[str, list[float]]:
+    """Each run's F1 on resamples of the labeled posts, the same resample for every run in each draw.
+
+    Drawing the same posts for every run makes the draws paired, so the gap between
+    two runs has its own range. A draw with no labeled rows at all is skipped.
+    """
+    keys = sorted(labels)
+    rng = random.Random(seed)
+    out = {name: [] for name in runs}
+    for _ in range(draws):
+        counts = Counter(rng.choices(keys, k=len(keys)))
+        weights = {key: counts.get(key, 0) for key in keys}
+        f1s = {name: score(labels, predicted, texts, weights)["f1"] for name, predicted in runs.items()}
+        if None not in f1s.values():
+            for name, f1 in f1s.items():
+                out[name].append(f1)
+    return out
+
+
+def interval(values: list[float], level: float = 0.95) -> tuple[float, float]:
+    ordered = sorted(values)
+    cut = (1 - level) / 2
+    return ordered[int(cut * (len(ordered) - 1))], ordered[round((1 - cut) * (len(ordered) - 1))]
 
 
 def run_costs(usage: list[dict]) -> dict:
