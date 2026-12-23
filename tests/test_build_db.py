@@ -1,9 +1,11 @@
 import json
 
 import duckdb
+import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from relationship_explorer import hcmst, speed_dating
 from relationship_explorer.build import build
 from relationship_explorer.db import EMBEDDING_DIM
 
@@ -118,6 +120,45 @@ def make_embeddings(tmp_path):
     return path.parent
 
 
+def make_speed_dating(tmp_path):
+    """Both sides of one date, and a date whose partner id is missing, written the way the file is:
+    Mac Roman text, and money with thousands separators."""
+    base = {column: 5 for column in speed_dating.SOURCE_COLUMNS} | {"samerace": 1}
+    rows = [
+        {**base, "iid": 1, "pid": 11, "gender": 0, "dec": 1, "dec_o": 1, "match": 1, "income": "55,080.00",
+         "like": 7, "date": 3, "date_3": 1},
+        {**base, "iid": 11, "pid": 1, "gender": 1, "dec": 1, "dec_o": 1, "match": 1, "income": "", "date_3": 0},
+        {**base, "iid": 2, "pid": "", "gender": 0, "dec": 0, "dec_o": 1, "match": 0, "date_3": ""},
+    ]
+    for row in rows:
+        row["undergra"] = "Ecole Normale Supérieure"  # a column the table leaves out
+    path = tmp_path / "Speed Dating Data.csv"
+    pd.DataFrame(rows).to_csv(path, index=False, encoding="mac_roman")
+    return path
+
+
+def make_hcmst(tmp_path):
+    """Three 2017 respondents, written as Stata value labels the way the HCMST file stores them."""
+    columns = {var: [1.0, 2.0, 3.0] for var in hcmst.NUMBERS.values()}
+    columns |= {var: pd.Categorical(["a", "b", "a"]) for var in hcmst.LABELS.values()}
+    columns |= {var: pd.Categorical(["yes", "no", "Refused"]) for var in hcmst.FLAGS.values()}
+    columns |= {
+        "caseid_new": [101, 102, 103],
+        "w1_ppgender": pd.Categorical(["Female", "Male", "Female"]),
+        "w1_q4": pd.Categorical(["[Partner Name] is Male", None, "[Partner Name] is Other, please specify"]),
+        "w1_q24_met_online": pd.Categorical(["yes", "no", None]),  # not asked: never had a partner
+        "w1_q9": [34.0, -1.0, 40.0],  # partner age; -1 is a refusal
+        "w1_same_sex_couple": pd.Categorical(["NOT same-sex souple", "same_sex_couple", "NOT same-sex souple"]),
+        "w1_q10": pd.Categorical(["Bachelor\x92s degree", "a", "a"]),  # a Windows-1252 apostrophe, as in the file
+        "w1_q40": [1, -1, 1],  # -1 has no label
+        "w2_surveyed": pd.Categorical(["yes", "no", "no"]),
+        "w3_surveyed": pd.Categorical(["yes", "yes", "no"]),
+    }
+    path = tmp_path / "hcmst.dta"
+    pd.DataFrame(columns).to_stata(path, write_index=False, version=117, value_labels={"w1_q40": {1: "Tinder"}})
+    return path
+
+
 def run(tmp_path, **overrides):
     paths = {
         "raw_dir": make_raw(tmp_path),
@@ -127,6 +168,8 @@ def run(tmp_path, **overrides):
         "private_db_path": tmp_path / "private" / "transcripts.duckdb",
         "extractions_dir": tmp_path / "no-extractions",
         "embeddings_dir": tmp_path / "no-embeddings",
+        "speed_dating_path": tmp_path / "no-speed-dating.csv",
+        "hcmst_path": tmp_path / "no-hcmst.dta",
     }
     return build(**{**paths, **overrides})
 
@@ -192,3 +235,40 @@ def test_transcripts_go_to_the_private_db_only(tmp_path):
     public = duckdb.connect(str(tmp_path / "explorer.duckdb"))
     tables = {row[0] for row in public.execute("SHOW TABLES").fetchall()}
     assert "transcript_segments" not in tables
+
+
+def test_loads_speed_dates(tmp_path):
+    counts = run(tmp_path, speed_dating_path=make_speed_dating(tmp_path))
+    assert counts["speed_dates"] == 3
+    con = duckdb.connect(str(tmp_path / "explorer.duckdb"))
+    assert con.execute(
+        "SELECT iid, pid, gender, dec, dec_o, match, income, liking, date_freq, date_3 FROM speed_dates ORDER BY iid"
+    ).fetchall() == [
+        (1, 11, "woman", True, True, True, 55080.0, 7.0, 3, True),
+        (2, None, "woman", False, True, False, 5.0, 5.0, 5, None),
+        (11, 1, "man", True, True, True, None, 5.0, 5, False),
+    ]
+    columns = {row[0] for row in con.execute("DESCRIBE speed_dates").fetchall()}
+    assert "undergra" not in columns
+
+
+def test_loads_couples(tmp_path):
+    counts = run(tmp_path, hcmst_path=make_hcmst(tmp_path))
+    assert counts["couples"] == 3
+    con = duckdb.connect(str(tmp_path / "explorer.duckdb"))
+    assert con.execute(
+        "SELECT caseid, gender, partner_gender, partner_age, same_sex_couple, partner_education, met_online,"
+        " lives_with_partner, app_most_used FROM couples ORDER BY caseid"
+    ).fetchall() == [
+        (101, "woman", "man", 34, False, "Bachelor’s degree", True, True, "Tinder"),
+        (102, "man", None, None, True, "a", False, False, None),
+        (103, "woman", "other", 40, False, "a", None, None, "Tinder"),  # lives_with_partner: refused
+    ]
+
+
+def test_survey_tables_are_empty_without_their_files(tmp_path):
+    counts = run(tmp_path)
+    assert counts["speed_dates"] == 0 and counts["couples"] == 0
+    con = duckdb.connect(str(tmp_path / "explorer.duckdb"))
+    assert con.execute("SELECT count(*) FROM speed_dates").fetchone() == (0,)
+    assert con.execute("SELECT count(*) FROM couples").fetchone() == (0,)

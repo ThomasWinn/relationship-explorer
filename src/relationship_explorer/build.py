@@ -4,7 +4,8 @@ Every table is dropped and rebuilt from scratch on each run, so the tables
 always match the files: posts and videos from data/raw/, preferences from the
 full extraction runs in data/processed/extractions/, and post_embeddings from
 data/processed/embeddings/. post_id is derived from each platform's own id, so
-a preference still points at its post after a rebuild. Transcripts go to a
+a preference still points at its post after a rebuild. speed_dates and couples
+come from the speed dating and HCMST files in data/raw/. Transcripts go to a
 separate private DB file.
 """
 
@@ -15,9 +16,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
+import pandas as pd
 from pydantic import ValidationError
 
-from relationship_explorer import bluesky, reddit, youtube
+from relationship_explorer import bluesky, hcmst, reddit, speed_dating, youtube
 from relationship_explorer.db import (
     EMBEDDING_DIM,
     TRANSCRIPT_SEGMENTS_DDL,
@@ -38,6 +40,8 @@ TRANSCRIPTS_DIR = PRIVATE_DIR / "transcripts"
 PRIVATE_DB_PATH = PRIVATE_DIR / "transcripts.duckdb"
 EXTRACTIONS_DIR = PROCESSED_DIR / "extractions"
 EMBEDDINGS_DIR = PROCESSED_DIR / "embeddings"
+SPEED_DATING_PATH = RAW_DIR / "speed_dating" / "Speed Dating Data.csv"
+HCMST_PATH = RAW_DIR / "hcmst" / "HCMST 2017 to 2022 small public version 2.2.dta"
 
 # Reddit posts: title, the post text, and the author's own TL;DR, as one text.
 # Only submissions (t3_ ids) get a link; a comment's needs its thread id, which Webis lacks.
@@ -170,6 +174,16 @@ def _embeddings(con: duckdb.DuckDBPyConnection, embeddings_dir: Path) -> int:
     return loaded
 
 
+def _insert_frame(con: duckdb.DuckDBPyConnection, table: str, df: pd.DataFrame) -> int:
+    """Insert a frame whose columns are named as the table's."""
+    con.register("frame", df)
+    try:
+        con.execute(f"INSERT INTO {table} BY NAME SELECT * FROM frame")
+    finally:
+        con.unregister("frame")
+    return len(df)
+
+
 def build(
     raw_dir: Path = RAW_DIR,
     db_path: Path = DB_PATH,
@@ -178,6 +192,8 @@ def build(
     private_db_path: Path = PRIVATE_DB_PATH,
     extractions_dir: Path = EXTRACTIONS_DIR,
     embeddings_dir: Path = EMBEDDINGS_DIR,
+    speed_dating_path: Path = SPEED_DATING_PATH,
+    hcmst_path: Path = HCMST_PATH,
 ) -> dict:
     skipped: Counter = Counter()
     videos, youtube_posts = _youtube(raw_dir, skipped)
@@ -186,7 +202,7 @@ def build(
 
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(db_path)) as con:
-        for table in ("posts", "videos", "preferences", "post_embeddings"):
+        for table in ("posts", "videos", "preferences", "post_embeddings", "speed_dates", "couples"):
             con.execute(f"DROP TABLE IF EXISTS {table}")
         create_tables(con)
         insert_rows(con, "videos", videos)
@@ -197,6 +213,9 @@ def build(
         duplicates = con.execute(REDDIT_DEDUPE).fetchone()[0]
         preferences, unlinked = _preferences(con, extractions_dir)
         embeddings = _embeddings(con, embeddings_dir)
+        speed_dates = _insert_frame(con, "speed_dates", speed_dating.read(speed_dating_path)) \
+            if speed_dating_path.exists() else 0
+        couples = _insert_frame(con, "couples", hcmst.read(hcmst_path)) if hcmst_path.exists() else 0
         by_platform = dict(con.execute("SELECT platform, count(*) FROM posts GROUP BY platform").fetchall())
 
     return {
@@ -207,5 +226,7 @@ def build(
         "preferences": preferences,
         "preferences_unlinked": unlinked,
         "embeddings": embeddings,
+        "speed_dates": speed_dates,
+        "couples": couples,
         "transcript_segments": _transcripts(transcripts_dir, private_db_path),
     }

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Rebuild every table from the saved files, and the private transcript table.
 
-Reads data/raw/ (YouTube, Bluesky, Reddit), data/processed/webis_dating.parquet
-if it exists, the full extraction runs in data/processed/extractions/, the
-embeddings in data/processed/embeddings/, and data/private/transcripts/. Writes
-data/processed/explorer.duckdb (posts, videos, preferences, post_embeddings) and
+Reads data/raw/ (YouTube, Bluesky, Reddit, speed dating, HCMST),
+data/processed/webis_dating.parquet if it exists, the full extraction runs in
+data/processed/extractions/, the embeddings in data/processed/embeddings/, and
+data/private/transcripts/. Writes data/processed/explorer.duckdb (posts, videos,
+preferences, post_embeddings, speed_dates, couples) and
 data/private/transcripts.duckdb. Safe to rerun at any time.
 
 Usage:
@@ -34,6 +35,8 @@ def main() -> None:
         if counts["preferences_unlinked"] else ""
     print(f"  preferences: {counts['preferences']:,}{unlinked}")
     print(f"  post embeddings: {counts['embeddings']:,}")
+    print(f"  speed dates: {counts['speed_dates']:,}  (one row per person per date)")
+    print(f"  couples: {counts['couples']:,}  (one row per person surveyed in 2017)")
     print(f"{PRIVATE_DB_PATH}\n  transcript segments: {counts['transcript_segments']:,}")
 
 

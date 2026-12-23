@@ -165,3 +165,15 @@ Each record says what was chosen, what was rejected, and the number or fact that
 - **What it costs the comparison:** the test score measures agreement with Opus as corrected by hand, not with a labeler working alone. Where the labeler is unsure, Opus's choice tends to stay. Haiku and Sonnet share Opus's training and habits, so they likely gain from that relative to Qwen. The comparison between the two Claude models is less affected than the one with Qwen.
 - **Rejected:** labeling the 100 test posts from scratch, which takes about 1.5 hours and gives the cleanest score. Claude Code reading the posts and labeling them itself: it also tunes the prompt, so its prompt changes would quietly fit the test posts. Opus runs through the API instead, and its drafts go straight to the labeling page.
 - **Scoring:** the scorer leaves the draft run out, since the labels began as its answers.
+
+### Speed dating comes from the Internet Archive's copy of the authors' release (Dec 23, 2026)
+
+- **Chose:** the CSV and key that Fisman and Iyengar released through Andrew Gelman's Columbia page, downloaded from the Internet Archive because the page is gone. The archive recorded the same SHA-1 for the CSV in every capture from 2009 to 2023, and the download matches it.
+- **Rejected:** OpenML 40536, which is reworked: 123 of the 195 columns, binned copies added, and no `iid` or `pid`, so the two sides of a date can't be paired and nothing can be counted per person. Kaggle's copies need a sign-in and can't be checked against Columbia's file.
+- **Terms:** there's no license, only the authors' wish that the data be "available to all". The raw files stay out of the repo.
+
+### HCMST: the 2017 survey and its follow-ups, not the 2009 panel (Dec 23, 2026)
+
+- **Chose:** Stanford's 2017-2022 file. It has one row for each of the 3,510 people surveyed in 2017, and the same row says whether their relationship lasted to 2020 and 2022. `couples` keeps all 3,510, including the 648 who were single in 2017, because their answers cover dating and app use in the past year.
+- **Rejected:** the 2009-2015 panel of 4,002 adults. It was fielded before Tinder launched (2012), comes as separate files with different variable names, and would mainly add a comparison of how couples met in 2009 and 2017.
+- **Why it matters:** the posts the explorer weighs are mostly from the app era. In 2017, 70 of the 3,394 people asked how they met their partner (or last partner) said through a phone app, and 191 through a dating site.
