@@ -18,7 +18,7 @@ It is also written for engineers and hiring managers reading the repo. The decis
 - **Rate looks from photos.** No image scoring of any kind, now or later.
 - **Store usernames.** Posts are kept without author names or handles. The Webis script already drops the `author` field.
 - **Quote posts their authors hid from logged-out viewers.** Bluesky authors can ask for that; their posts are dropped at collection.
-- **Put raw posts or transcripts in the public repo.** Downloaded and processed data stay local: `data/raw/`, `data/processed/` and `data/private/` are gitignored. The repo holds code, schemas and aggregate results, not post text dumps.
+- **Put raw posts or transcripts in the public repo.** Downloaded and processed data stay local: `data/raw/`, `data/processed/` and `data/private/` are gitignored. The one exception is the HCMST survey file and codebook, which their license lets anyone share. The repo holds code, schemas and aggregate results, not post text dumps.
 
 ## Budgets
 
@@ -177,3 +177,4 @@ Each record says what was chosen, what was rejected, and the number or fact that
 - **Chose:** Stanford's 2017-2022 file. It has one row for each of the 3,510 people surveyed in 2017, and the same row says whether their relationship lasted to 2020 and 2022. `couples` keeps all 3,510, including the 648 who were single in 2017, because their answers cover dating and app use in the past year.
 - **Rejected:** the 2009-2015 panel of 4,002 adults. It was fielded before Tinder launched (2012), comes as separate files with different variable names, and would mainly add a comparison of how couples met in 2009 and 2017.
 - **Why it matters:** the posts the explorer weighs are mostly from the app era. In 2017, 70 of the 3,394 people asked how they met their partner (or last partner) said through a phone app, and 191 through a dating site.
+- **Terms:** Open Data Commons Attribution 1.0, plus Stanford's data use agreement (cite it, charge no fee, don't identify anyone, tell the contact person about work that uses it). The data file and codebook (4.6 MB) are committed in `data/raw/hcmst/`.

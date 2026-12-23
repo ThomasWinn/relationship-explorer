@@ -1,7 +1,7 @@
 # Data
 
-Raw and processed data are not in git. `data/raw/`, `data/processed/`,
-`data/private/` and `data/models/` are gitignored; run the scripts below to build
+Raw and processed data are not in git, except the HCMST survey (see its section).
+`data/raw/`, `data/processed/`, `data/private/` and `data/models/` are gitignored; run the scripts below to build
 them on your machine. The lists that drive collection are committed: `subreddits.txt`,
 `arctic_subreddits.txt`, `youtube_channels.txt`, `youtube_queries.txt`,
 `keywords.txt` and the picked videos in `videos.csv`.
@@ -15,7 +15,7 @@ uv run python scripts/shortlist_videos.py      # YouTube: candidates -> videos.c
 uv run python scripts/fetch_youtube.py         # YouTube: titles, descriptions, comments
 uv run python scripts/fetch_bluesky.py         # Bluesky: posts per keyword
 uv run python scripts/transcribe_videos.py     # Gemini transcripts (stops after --max-hours, default 7.5)
-# speed dating and HCMST: download once, with the commands in their sections below
+# speed dating: download once, with the commands in its section below (HCMST is in the repo)
 uv run python scripts/build_db.py              # build posts and videos (later steps need them)
 uv run python scripts/extract_preferences.py --model claude-haiku-5-5 --set all   # preferences
 uv run python scripts/embed_posts.py           # embeddings for YouTube and Bluesky posts
@@ -277,6 +277,10 @@ up in 2020 (2,107 of them) and 2022 (1,722).
   one file with one row per person, so a 2017 couple's later status is in the same
   row. The older 2009 to 2015 panel isn't loaded; see DESIGN.md.
 
+The data file and codebook are committed in `data/raw/hcmst/` (see Terms). The
+user's guide comes from a separate Stanford record and isn't committed. To get it,
+or to fetch the others again:
+
 ```bash
 mkdir -p data/raw/hcmst && cd data/raw/hcmst
 base="https://stacks.stanford.edu/file/druid:hg921sg6829"
@@ -298,9 +302,10 @@ page adds a data use agreement:
 3. The contact person (mrosenfe@stanford.edu) hears about work that uses it.
 4. The data is cited.
 
-So **the raw files may go in the public repo**, with the citation and no fee.
-They aren't committed for now: `data/raw/` is gitignored, and whether to add them
-is the owner's call.
+So **the raw files may go in the public repo**, with the citation and no fee, and
+the data file and codebook from that record are committed. The user's guide is in a
+separate record ([purl.stanford.edu/tq903pj6286](https://purl.stanford.edu/tq903pj6286))
+whose license hasn't been checked, so it stays a download.
 
 > Rosenfeld, Michael J., Reuben J. Thomas, and Sonia Hausen. 2023. How Couples
 > Meet and Stay Together 2017-2020-2022 combined dataset. [Computer files].

@@ -8,7 +8,12 @@ venv/
 .env
 
 # Data: downloaded and generated files stay local (see data/README.md)
-data/raw/
+data/raw/*
+# HCMST's license lets anyone share it (see data/README.md): its data file and codebook are committed
+!data/raw/hcmst/
+data/raw/hcmst/*
+!data/raw/hcmst/HCMST 2017 to 2022 small public version 2.2.dta
+!data/raw/hcmst/HCMST 2017 to 2022 v2.2 codebook.pdf
 data/processed/
 data/private/
 data/models/
