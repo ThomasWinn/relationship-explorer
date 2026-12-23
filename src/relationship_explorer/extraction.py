@@ -329,6 +329,18 @@ def saved_post_ids(out_dir: Path) -> set[str]:
     return {r["post_id"] for path in out_dir.glob("batch-*.jsonl") for r in read_jsonl(path)}
 
 
+def _new_batch_file(out_dir: Path) -> Path:
+    """Create the next free batch-NNNN.jsonl. Creating it exclusively lets runs share a folder without clashing."""
+    n = len(list(out_dir.glob("batch-*.jsonl"))) + 1
+    while True:
+        path = out_dir / f"batch-{n:04d}.jsonl"
+        try:
+            path.touch(exist_ok=False)
+            return path
+        except FileExistsError:
+            n += 1
+
+
 def run(items: list[Item], call_model: Callable[[str], Call], out_dir: Path, model: str, prompt_version: str,
         batch_size: int = BATCH_SIZE, langfuse=None) -> dict:
     """Extract every item not yet saved in out_dir, one batch file per answered batch.
@@ -339,7 +351,6 @@ def run(items: list[Item], call_model: Callable[[str], Call], out_dir: Path, mod
     out_dir.mkdir(parents=True, exist_ok=True)
     done = saved_post_ids(out_dir)
     todo = [item for item in items if item.post_id not in done]
-    next_batch = len(list(out_dir.glob("batch-*.jsonl"))) + 1
     summary = Counter(posts=0, preferences=0, rejected=0, missing=0, failed_batches=0)
     summary["cost"] = 0.0
     for start in range(0, len(todo), batch_size):
@@ -358,8 +369,8 @@ def run(items: list[Item], call_model: Callable[[str], Call], out_dir: Path, mod
             if observation:
                 observation.update(output={"stop_reason": call.stop_reason, "preferences": found,
                                            "rejected": dict(outcome.rejected), "missing": len(outcome.missing)})
-        name = f"batch-{next_batch:04d}"
-        usage = {"batch": name if outcome.records else None, "at": datetime.now(UTC).isoformat(),
+        path = _new_batch_file(out_dir) if outcome.records else None
+        usage = {"batch": path.stem if path else None, "at": datetime.now(UTC).isoformat(),
                  "posts": len(batch), "answered": len(outcome.records), "stop_reason": call.stop_reason,
                  "seconds": round(seconds, 2), "input_tokens": call.input_tokens,
                  "output_tokens": call.output_tokens, "cache_read_tokens": call.cache_read_tokens,
@@ -367,13 +378,12 @@ def run(items: list[Item], call_model: Callable[[str], Call], out_dir: Path, mod
                  "preferences": found, "rejected": dict(outcome.rejected), "missing": len(outcome.missing)}
         with (out_dir / "usage.jsonl").open("a") as f:
             f.write(json.dumps(usage) + "\n")
-        if outcome.records:
+        if path:
             at = usage["at"]
-            with (out_dir / f"{name}.jsonl").open("w") as f:
+            with path.open("w") as f:
                 for r in outcome.records:
                     f.write(json.dumps({**r, "model": model, "prompt_version": prompt_version, "extracted_at": at},
                                        ensure_ascii=False) + "\n")
-            next_batch += 1
         else:
             summary["failed_batches"] += 1
         summary["posts"] += len(outcome.records)
@@ -381,7 +391,7 @@ def run(items: list[Item], call_model: Callable[[str], Call], out_dir: Path, mod
         summary["rejected"] += sum(outcome.rejected.values())
         summary["missing"] += len(outcome.missing)
         summary["cost"] += usage["cost"]
-        print(f"{name if outcome.records else 'failed':10} {len(outcome.records):>2}/{len(batch)} posts  "
+        print(f"{path.stem if path else 'failed':10} {len(outcome.records):>2}/{len(batch)} posts  "
               f"{found:>2} prefs  {sum(outcome.rejected.values()):>2} rejected  {call.stop_reason:10} "
               f"{call.input_tokens:>6,} in {call.output_tokens:>5,} out  {seconds:5.1f}s  ${usage['cost']:.4f}",
               flush=True)

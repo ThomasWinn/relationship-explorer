@@ -23,6 +23,9 @@ from .env). Any other id goes to LM Studio's local server on 127.0.0.1:1234, whi
 must be running. Batches are traced in Langfuse when its keys are in .env, with token
 counts and no post text.
 
+--shard K/N takes every Nth post starting from the Kth, so N processes can share one
+run's folder: each batch file is created exclusively, so no two write the same one.
+
 Usage:
     uv run python scripts/extract_preferences.py --model claude-haiku-5-5 --set tune
     uv run python scripts/extract_preferences.py --model qwen/qwen4-35b-a3b --set tune --limit 20
@@ -79,6 +82,7 @@ def main() -> None:
     p.add_argument("--model", required=True)
     p.add_argument("--set", choices=["tune", "test", "fresh", "all"], default="tune")
     p.add_argument("--limit", type=int, help="extract at most this many posts")
+    p.add_argument("--shard", metavar="K/N", help="take every Nth post from the Kth, to run N processes at once")
     p.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], default=EFFORT)
     p.add_argument("--thinking", action="store_true", help="let a local model think before it answers (slower)")
     p.add_argument("--batch-size", type=int, help="posts per request (default: 20 for Claude, 1 for Qwen)")
@@ -100,6 +104,9 @@ def main() -> None:
         call_model = LocalModel(args.model, langfuse, prompt=prompt, thinking=args.thinking)
 
     items = load_items(args.set)[: args.limit]
+    if args.shard:
+        k, n = map(int, args.shard.split("/"))
+        items = items[k - 1::n]
     name = label if args.effort == EFFORT else f"{label}-{args.effort}"
     out_dir = EXTRACTIONS_DIR / name / prompt.version / args.set
     print(f"{args.model}, prompt {prompt.version}, set {args.set}: {len(items)} posts -> {out_dir}")

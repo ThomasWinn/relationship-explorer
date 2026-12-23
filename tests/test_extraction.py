@@ -189,3 +189,12 @@ def test_local_model_with_thinking_reads_one_posts_rows_from_its_answer(monkeypa
         assert call.result.results[0].preferences[0].topic == "height"
     assert "response_format" not in sent and sent["messages"][0]["content"] == PROMPTS["qwen-thinking"].text
     assert sent["max_tokens"] and sent["temperature"] > 0  # thinking at temperature 0 can loop
+
+
+def test_runs_sharing_a_folder_never_write_the_same_batch_file(tmp_path):
+    from relationship_explorer.extraction import _new_batch_file
+
+    (tmp_path / "batch-0001.jsonl").touch()
+    (tmp_path / "batch-0003.jsonl").touch()  # another run took this number since we counted
+    first, second = _new_batch_file(tmp_path), _new_batch_file(tmp_path)
+    assert first.name == "batch-0004.jsonl" and second.name == "batch-0005.jsonl"
