@@ -301,6 +301,6 @@ both claims on height, but only the first is about women.
 
 One JSON object per line in `about_labels.jsonl`: `claim_key`, a hash of the post
 id, topic and quote, and `about`. No post text. The labels start as drafts from
-Claude Opus 5.6 at xhigh effort, corrected by hand with `scripts/label_about.py`.
+Claude Opus 5.6 at xhigh effort, corrected by hand with `scripts/label_about_server.py`.
 The score, from `scripts/tag_about.py --set labels`, is the share of claims given
 the right tag.

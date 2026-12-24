@@ -2,12 +2,12 @@
 """Tag who each claim is about: women, men, people, one person, or unclear.
 
 --set labels tags the claims in the extraction eval's hand labels, and scores them against
-evals/extraction/about_labels.jsonl once those exist (see label_about.py). --set all tags
+evals/extraction/about_labels.jsonl once those exist (see label_about_server.py). --set all tags
 every claim in the preferences table; build_db.py loads only these full runs. Output goes to
 data/processed/about/<model>/<prompt version>/<set>/. Reruns skip claims already tagged.
 
 An effort other than low saves under <model>-<effort>. claude-opus-5-6 at xhigh drafts the
-hand labels, so label_about.py opens on its tags. Reads ANTHROPIC_API_KEY from .env.
+hand labels, so label_about_server.py opens on its tags. Reads ANTHROPIC_API_KEY from .env.
 
 Usage:
     uv run python scripts/tag_about.py --model claude-opus-5-6 --effort xhigh --set labels
