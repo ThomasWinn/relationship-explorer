@@ -2,7 +2,8 @@
 
 Every table is dropped and rebuilt from scratch on each run, so the tables
 always match the files: posts and videos from data/raw/, preferences from the
-full extraction runs in data/processed/extractions/, and post_embeddings from
+full extraction runs in data/processed/extractions/, claim_about from the full
+tagging runs in data/processed/about/, and post_embeddings from
 data/processed/embeddings/. post_id is derived from each platform's own id, so
 a preference still points at its post after a rebuild. speed_dates and couples
 come from the speed dating and HCMST files in data/raw/. Transcripts go to a
@@ -39,6 +40,7 @@ WEBIS_PATH = PROCESSED_DIR / "webis_dating.parquet"
 TRANSCRIPTS_DIR = PRIVATE_DIR / "transcripts"
 PRIVATE_DB_PATH = PRIVATE_DIR / "transcripts.duckdb"
 EXTRACTIONS_DIR = PROCESSED_DIR / "extractions"
+ABOUT_DIR = PROCESSED_DIR / "about"
 EMBEDDINGS_DIR = PROCESSED_DIR / "embeddings"
 SPEED_DATING_PATH = RAW_DIR / "speed_dating" / "Speed Dating Data.csv"
 HCMST_PATH = RAW_DIR / "hcmst" / "HCMST 2017 to 2022 small public version 2.2.dta"
@@ -162,6 +164,16 @@ def _preferences(con: duckdb.DuckDBPyConnection, extractions_dir: Path) -> tuple
     return insert_rows(con, "preferences", prefs), unlinked
 
 
+def _about(con: duckdb.DuckDBPyConnection, about_dir: Path) -> int:
+    """Load who each claim is about from full tagging runs. A claim tagged twice keeps its newest tag."""
+    records = [r for path in about_dir.glob("*/*/all/batch-*.jsonl") for r in read_jsonl(path)]
+    tags = {r["claim_key"]: r for r in sorted(records, key=lambda r: r["tagged_at"])}
+    if tags:
+        con.executemany("INSERT INTO claim_about VALUES (?, ?, ?, ?)",
+                        [[r["claim_key"], r["about"], r["model"], r["prompt_version"]] for r in tags.values()])
+    return len(tags)
+
+
 def _embeddings(con: duckdb.DuckDBPyConnection, embeddings_dir: Path) -> int:
     """Load <model>.parquet files of (post_id, embedding) for posts still collected."""
     loaded = 0
@@ -192,6 +204,7 @@ def build(
     private_db_path: Path = PRIVATE_DB_PATH,
     extractions_dir: Path = EXTRACTIONS_DIR,
     embeddings_dir: Path = EMBEDDINGS_DIR,
+    about_dir: Path = ABOUT_DIR,
     speed_dating_path: Path = SPEED_DATING_PATH,
     hcmst_path: Path = HCMST_PATH,
 ) -> dict:
@@ -202,7 +215,7 @@ def build(
 
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(db_path)) as con:
-        for table in ("posts", "videos", "preferences", "post_embeddings", "speed_dates", "couples"):
+        for table in ("posts", "videos", "preferences", "claim_about", "post_embeddings", "speed_dates", "couples"):
             con.execute(f"DROP TABLE IF EXISTS {table}")
         create_tables(con)
         insert_rows(con, "videos", videos)
@@ -212,6 +225,7 @@ def build(
             con.execute(WEBIS_INSERT, [mtime, str(webis_path)])
         duplicates = con.execute(REDDIT_DEDUPE).fetchone()[0]
         preferences, unlinked = _preferences(con, extractions_dir)
+        claims_tagged = _about(con, about_dir)
         embeddings = _embeddings(con, embeddings_dir)
         speed_dates = _insert_frame(con, "speed_dates", speed_dating.read(speed_dating_path)) \
             if speed_dating_path.exists() else 0
@@ -225,6 +239,7 @@ def build(
         "duplicates": duplicates,
         "preferences": preferences,
         "preferences_unlinked": unlinked,
+        "claims_tagged": claims_tagged,
         "embeddings": embeddings,
         "speed_dates": speed_dates,
         "couples": couples,

@@ -89,6 +89,16 @@ class Stance(StrEnum):
     CLAIMS = "claims"  # about what other people want or do: "women only date tall guys"
 
 
+class About(StrEnum):
+    """Whose wants or behavior a claim describes. Tagged after extraction, by about.py."""
+
+    WOMEN = "women"
+    MEN = "men"
+    PEOPLE = "people"  # both, everyone, or a group not set apart by gender
+    ONE_PERSON = "one_person"  # one particular person: an ex, the woman in the video
+    UNCLEAR = "unclear"
+
+
 class Gender(StrEnum):
     WOMAN = "woman"
     MAN = "man"

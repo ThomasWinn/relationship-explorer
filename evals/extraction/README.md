@@ -268,3 +268,39 @@ model on 200 random posts outside the eval sample, with a fixed seed. Nobody lab
 them, but precision needs only the rows a model gave: a separate Claude session,
 told nothing about which model wrote which row, judges each row right, wrong or
 unsure against this guide. Recall can't be checked this way.
+
+## Who a claim is about
+
+Every claim gets one tag, after extraction, for whose wants or behavior it
+describes. "Women only date tall guys" and "my ex left me for a taller guy" are
+both claims on height, but only the first is about women.
+
+| Tag | Use it when the claim describes | Example |
+|---|---|---|
+| `women` | women, or some kind of women | "Women only swipe on tall guys" |
+| `men` | men, or some kind of men | "Most guys don't care what you earn" |
+| `people` | everyone, women and men alike, or a group not set apart by gender | "Nobody wants to date someone broke" |
+| `one_person` | one particular person: an ex, a friend, someone in the video | "She said she'd never date a broke guy" |
+| `unclear` | someone the quote, post and video title don't settle | "They stay for the lifestyle" |
+
+- **Tag whoever does the wanting or choosing, not whoever is wanted.** "Women
+  only date tall guys" is women. "Short men get rejected by women" is women too.
+- **Some, most, or a type still counts as the group.** "Some women", "girls these
+  days", "a woman who likes you" and "women in their 30s" are all women. So is
+  the speaker's experience with several of them: "I'm bald and women still ask
+  me out".
+- **One person is someone in particular.** "She" for the woman in the video is one
+  person; "she" for any woman is women.
+- **Both sides wanting something is people.** When a claim says one thing about
+  women and another about men, tag the half its topic comes from, or people if it
+  comes from both.
+- **Use the post and the video title to tell who "they" are,** but don't guess. If
+  two readings are equally likely, it's unclear.
+
+### How these labels are saved
+
+One JSON object per line in `about_labels.jsonl`: `claim_key`, a hash of the post
+id, topic and quote, and `about`. No post text. The labels start as drafts from
+Claude Opus 5.6 at xhigh effort, corrected by hand with `scripts/label_about.py`.
+The score, from `scripts/tag_about.py --set labels`, is the share of claims given
+the right tag.

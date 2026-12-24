@@ -11,7 +11,8 @@ import duckdb
 from pydantic import BaseModel, ConfigDict, computed_field
 
 from relationship_explorer.build import DB_PATH
-from relationship_explorer.schema import Gender, Platform, Stance, Topic
+from relationship_explorer.db import CLAIM_KEY_SQL
+from relationship_explorer.schema import About, Gender, Platform, Stance, Topic
 
 THIN = 30  # posts or people; below this there's too little to say
 MAX_QUOTES = 50
@@ -23,6 +24,7 @@ GROUPS = {
     "stance": "f.stance",
     "platform": "p.platform",
     "speaker_gender": "coalesce(f.speaker_gender, 'not stated')",
+    "about": "coalesce(a.about, 'not tagged')",  # claims only
     "year": f"CAST({_YEAR} AS VARCHAR)",
 }
 _SAY_SOURCE = "Preferences and claims extracted from public posts"
@@ -35,6 +37,7 @@ class Filters(BaseModel):
 
     topic: Topic | None = None
     stance: Stance | None = None
+    about: About | None = None  # who a claim is about; matches claims only
     dealbreaker: bool | None = None
     speaker_gender: Gender | None = None
     platform: Platform | None = None
@@ -67,7 +70,7 @@ def _rows(con: duckdb.DuckDBPyConnection, sql: str, params: list) -> list[dict]:
     return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
-def _matching(filters: Filters, dated: bool = False) -> tuple[str, list, str]:
+def _matching(filters: Filters, group_by: str | None = None) -> tuple[str, list, str]:
     """FROM and WHERE for the filters, their values, and the same without the year limits.
 
     The last one finds the undated posts a year filter or year group leaves out.
@@ -77,17 +80,22 @@ def _matching(filters: Filters, dated: bool = False) -> tuple[str, list, str]:
         if (value := getattr(filters, column)) is not None:
             where.append(f"f.{column} = ?")
             params.append(value)
+    if filters.about is not None:
+        where.append("a.about = ?")
+        params.append(filters.about)
+    if group_by == "about":
+        where.append("f.stance = 'claims'")
     if filters.platform is not None:
         where.append("p.platform = ?")
         params.append(filters.platform)
-    base = "FROM preferences f JOIN posts p USING (post_id) WHERE "
+    base = f"FROM preferences f JOIN posts p USING (post_id) LEFT JOIN claim_about a ON a.claim_key = {CLAIM_KEY_SQL} WHERE "
     undated = base + " AND ".join([*where, "p.posted_at IS NULL"])
     # Years are whole numbers checked by Filters, so they can sit in the SQL and leave params the same for both.
     if filters.year_from is not None:
         where.append(f"{_YEAR} >= {filters.year_from}")
     if filters.year_to is not None:
         where.append(f"{_YEAR} <= {filters.year_to}")
-    if dated:
+    if group_by == "year":
         where.append("p.posted_at IS NOT NULL")
     return base + " AND ".join(where), params, undated
 
@@ -108,7 +116,7 @@ def count_preferences(con: duckdb.DuckDBPyConnection, filters: Filters, group_by
     if group_by is not None and group_by not in GROUPS:
         raise ValueError(f"group_by must be one of {', '.join(GROUPS)}")
     dated = group_by == "year"
-    matching, params, undated = _matching(filters, dated)
+    matching, params, undated = _matching(filters, group_by)
     n = con.execute(f"SELECT count(DISTINCT p.post_id) {matching}", params).fetchone()[0]
     rows = _rows(con, f"""
         SELECT {GROUPS[group_by] if group_by else "'all'"} AS label,

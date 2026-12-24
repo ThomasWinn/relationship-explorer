@@ -34,6 +34,7 @@ def main() -> None:
     unlinked = f" ({counts['preferences_unlinked']} left out: post no longer collected)" \
         if counts["preferences_unlinked"] else ""
     print(f"  preferences: {counts['preferences']:,}{unlinked}")
+    print(f"  claims tagged with who they're about: {counts['claims_tagged']:,}")
     print(f"  post embeddings: {counts['embeddings']:,}")
     print(f"  speed dates: {counts['speed_dates']:,}  (one row per person per date)")
     print(f"  couples: {counts['couples']:,}  (one row per person surveyed in 2017)")

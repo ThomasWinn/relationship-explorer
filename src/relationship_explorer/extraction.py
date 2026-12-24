@@ -153,7 +153,7 @@ class Item:
 
 @dataclass
 class Call:
-    result: BatchResult | None  # None when the model refused, was cut off, or returned something unreadable
+    result: BaseModel | None  # a BatchResult, unless the call asked for another format; None when the model refused, was cut off, or returned something unreadable
     stop_reason: str
     input_tokens: int = 0
     output_tokens: int = 0
@@ -233,11 +233,13 @@ def cost(model: str, call: Call) -> float:
 class ClaudeModel:
     """Claude with structured outputs. The SDK traces each call to Langfuse itself, without post text."""
 
-    def __init__(self, model: str, client=None, effort: str = EFFORT, prompt: Prompt | None = None):
+    def __init__(self, model: str, client=None, effort: str = EFFORT, prompt: Prompt | None = None,
+                 output_format: type[BaseModel] = BatchResult):
         import anthropic
 
         self.model, self.client, self.effort = model, client or anthropic.Anthropic(), effort
         self.prompt = prompt or PROMPTS["claude"]
+        self.output_format = output_format
 
     def __call__(self, user: str) -> Call:
         try:
@@ -247,7 +249,7 @@ class ClaudeModel:
                 system=[{"type": "text", "text": self.prompt.text, "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": "user", "content": user}],
                 output_config={"effort": self.effort},
-                output_format=BatchResult,
+                output_format=self.output_format,
             )
         except ValidationError:  # parse() reads the JSON on arrival; cut-off output fails here
             return Call(result=None, stop_reason="unparseable")

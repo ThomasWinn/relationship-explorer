@@ -1,5 +1,6 @@
 """DuckDB tables matching the models in schema.py."""
 
+import hashlib
 from collections.abc import Iterable
 from enum import StrEnum
 
@@ -7,6 +8,7 @@ import duckdb
 from pydantic import BaseModel
 
 from relationship_explorer.schema import (
+    About,
     Gender,
     Platform,
     Preference,
@@ -36,6 +38,24 @@ CREATE TABLE IF NOT EXISTS preferences (
     source_url     VARCHAR NOT NULL
 )
 """
+
+# Who each claim is about, tagged after extraction and kept apart from it: see about.py.
+CLAIM_ABOUT_DDL = f"""
+CREATE TABLE IF NOT EXISTS claim_about (
+    claim_key      VARCHAR PRIMARY KEY,
+    about          VARCHAR NOT NULL {_one_of("about", About)},
+    model          VARCHAR NOT NULL,
+    prompt_version VARCHAR NOT NULL
+)
+"""
+# claim_key() for a preferences row f
+CLAIM_KEY_SQL = "left(sha256(f.post_id || chr(10) || f.topic || chr(10) || f.quote), 16)"
+
+
+def claim_key(post_id: str, topic: str, quote: str) -> str:
+    """Names a claim without its text, so tags and labels can be saved apart from the posts."""
+    return hashlib.sha256(f"{post_id}\n{topic}\n{quote}".encode()).hexdigest()[:16]
+
 
 EMBEDDING_DIM = 384  # BAAI/bge-small-en-v1.5
 
@@ -194,6 +214,7 @@ COLUMNS = list(Preference.model_fields)
 
 def create_tables(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(PREFERENCES_DDL)
+    con.execute(CLAIM_ABOUT_DDL)
     con.execute(POSTS_DDL)
     con.execute(VIDEOS_DDL)
     con.execute(POST_EMBEDDINGS_DDL)
