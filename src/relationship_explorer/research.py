@@ -227,9 +227,10 @@ def check_reading(reading: Reading, source: Source) -> tuple[list[Finding], Coun
     return kept, dropped
 
 
-def reader(prompt: Prompt, output_format: type[BaseModel]) -> ClaudeModel | LocalModel:
+def reader(prompt: Prompt, output_format: type[BaseModel], setting: str = "EXPLORER_READER_MODEL",
+           ) -> ClaudeModel | LocalModel:
     """The model that picks and reads sources, held to one output format."""
-    name = os.environ.get("EXPLORER_READER_MODEL") or os.environ.get("EXPLORER_MODEL") or DEFAULT_MODEL
+    name = os.environ.get(setting) or os.environ.get("EXPLORER_MODEL") or DEFAULT_MODEL
     kind = ClaudeModel if name.startswith("claude-") else LocalModel
     return kind(name, prompt=prompt, output_format=output_format)
 
