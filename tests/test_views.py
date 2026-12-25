@@ -255,3 +255,14 @@ def test_an_empty_answer_about_one_post_means_no_view(con):
 def test_a_view_counts_only_from_the_right_person_and_said_outright(con, changes):
     add(con, "I like a big cat.")
     assert run(con, second=lambda user: agrees(user).model_copy(update=changes))[0].n == 0
+
+
+def test_quotes_that_name_the_subject_come_first(con):
+    add(con, "My cat is lovely. Being big does not bother me, as I have said to all of my friends many times now.",
+        "I like a big cat.")
+    vague = "Being big does not bother me, as I have said to all of my friends many times now."
+
+    def first(user):
+        return Sorting(posts=[SortedPost(id=i, quote=vague if vague in t else t, view="v1")
+                              for i, t in shown(user).items()])
+    assert [q["quote"] for q in run(con, first=first)[0].rows[0]["quotes"]] == ["I like a big cat.", vague]

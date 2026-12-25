@@ -249,11 +249,13 @@ def sort_posts(con: duckdb.DuckDBPyConnection, question: str, words: list[list[s
     kept = [(p, s, look.whose) for (p, s), look in zip(in_view, again)
             if look and look.view == s.view and look.right_person and look.said_outright]
 
+    subject = [re.compile(_pattern(group), re.IGNORECASE) for group in words]
     rows = []
     for view_id, view in ids.items():
         holds = [(p, s.quote, whose) for p, s, whose in kept if s.view == view_id]
-        # The writer's own words first, then the ones closest to a comfortable length to read.
-        best = sorted(holds, key=lambda h: (h[2] != "own", abs(len(h[1]) - 110)))[:MAX_QUOTES]
+        # The writer's own words first, then the ones that name the subject, then a comfortable length to read.
+        best = sorted(holds, key=lambda h: (h[2] != "own", sum(not g.search(h[1]) for g in subject),
+                                            abs(len(h[1]) - 110)))[:MAX_QUOTES]
         own = sum(whose == "own" for *_, whose in holds)
         rows.append({"view": view, "posts": len(holds), "own": own, "reported": len(holds) - own, "quotes": [
             {"quote": p.text[slice(*find_span(p.text, quote))], "url": p.url, "platform": p.platform, "date": p.date}
