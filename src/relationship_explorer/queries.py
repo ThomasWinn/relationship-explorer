@@ -107,6 +107,13 @@ def _undated_note(con: duckdb.DuckDBPyConnection, filters: Filters, undated: str
     return f"{n:,} post{' has' if n == 1 else 's have'} no date and {'is' if n == 1 else 'are'} left out." if n else ""
 
 
+def _reddit_claims_note(con: duckdb.DuckDBPyConnection, matching: str, params: list) -> str:
+    """Reddit claims are often stories, and their about tag gives the one person's gender."""
+    n = con.execute(f"SELECT count(DISTINCT p.post_id) {matching} AND p.platform = 'reddit'", params).fetchone()[0]
+    return ("Many Reddit claims tell a story about one ex or partner, so they don't all describe women or men in "
+            "general.") if n else ""
+
+
 def _args(filters: Filters, **others) -> dict:
     return filters.model_dump(mode="json", exclude_none=True) | {k: v for k, v in others.items() if v is not None}
 
@@ -125,8 +132,11 @@ def count_preferences(con: duckdb.DuckDBPyConnection, filters: Filters, group_by
                count(DISTINCT p.post_id) FILTER (WHERE f.dealbreaker) AS dealbreakers,
                dealbreakers / nullif(own, 0) AS dealbreaker_share
         {matching} GROUP BY label ORDER BY {"label" if dated else "posts DESC, label"}""", params)
+    note = _undated_note(con, filters, undated, params, dated)
+    if filters.about is not None or group_by == "about":
+        note = f"{note} {_reddit_claims_note(con, matching, params)}".strip()
     return Result(name="count_preferences", args=_args(filters, group_by=group_by), rows=rows, n=n, unit="posts",
-                  source=_SAY_SOURCE, note=_undated_note(con, filters, undated, params, dated))
+                  source=_SAY_SOURCE, note=note)
 
 
 def get_quotes(con: duckdb.DuckDBPyConnection, filters: Filters, limit: int = 10) -> Result:

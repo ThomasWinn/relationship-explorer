@@ -16,6 +16,16 @@ the Arctic Shift archive (2017 on), YouTube comments on street-interview,
 dating and reaction videos, and Bluesky posts (2023 on). Video transcripts from
 Gemini are kept private.
 
+## The page
+
+```bash
+uv run streamlit run app.py
+```
+
+**Ask** has a model answer a question from the data, with charts, quotes and what limits the answer. **Query** counts
+posts with filters you pick, and **Sources** shows the posts behind them. Ask uses Qwen in LM Studio unless
+`EXPLORER_MODEL` names another model, such as `claude-sonnet-5-6`.
+
 ## Extraction score
 
 Each YouTube comment and Bluesky post becomes rows like *height, wants,

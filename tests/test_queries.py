@@ -133,3 +133,10 @@ def test_coverage_counts_posts_with_and_without_preferences(con):
 def test_thin_is_under_30():
     result = {"name": "x", "args": {}, "rows": [], "unit": "posts", "source": "s"}
     assert Result(**result, n=29).thin and not Result(**result, n=30).thin
+
+
+def test_counts_by_who_a_claim_is_about_say_when_reddit_stories_are_in(con):
+    assert "one ex or partner" not in count_preferences(con, Filters(), "about").note  # no Reddit claims here
+    con.execute("INSERT INTO preferences VALUES ('reddit:d', 'm', 'v1', 'money', 'claims', NULL, NULL, NULL, 'q', 'u')")
+    assert "one ex or partner" in count_preferences(con, Filters(), "about").note
+    assert "one ex or partner" not in count_preferences(con, Filters()).note
