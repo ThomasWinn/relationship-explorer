@@ -136,6 +136,20 @@ def test_open_falls_back_to_the_abstract():
     assert not opened.full_text and opened.text == "Women preferred six."
 
 
+def test_full_text_is_tried_again_when_europe_pmc_stumbles():
+    replies = [httpx.Response(500), httpx.Response(200, text=PMC_XML)]
+    web = Web(keyword=[work("A")], epmc=FREE)
+
+    def reply(request):
+        return replies.pop(0) if str(request.url) == FULL_TEXT else web(request)
+
+    s = Sources(httpx.Client(transport=httpx.MockTransport(reply)))
+    s.retry_wait = 0
+    assert s.open(s.papers("q")[0]).full_text and s.failed == []
+    replies[:] = [httpx.Response(500)] * 3
+    assert not s.open(s.papers("q")[0]).full_text and s.failed == ["Europe PMC"] and not replies
+
+
 def result(url, title="A page", text="A snippet."):
     return {"url": url, "title": title, "description": text, "page_age": "2024-02-05T00:00:00"}
 
@@ -191,6 +205,11 @@ def test_a_page_that_links_one_study_remembers_it(links, study):
 def test_web_levels(url, level, kind):
     [page] = sources(Web(brave=[result(url)])).web("q")
     assert (page.level, page.kind, page.text) == (level, kind, "A snippet.")
+
+
+def test_a_year_in_the_address_beats_the_date_the_search_gives():
+    pages = sources(Web(brave=[result("https://news.example.edu/story/2003/10/x"), result("https://a.example/20031")])).web("q")
+    assert [p.year for p in pages] == [2003, 2024]
 
 
 def test_sites_of_unsourced_numbers_and_plain_http_are_left_out():

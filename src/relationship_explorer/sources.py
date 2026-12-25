@@ -8,6 +8,7 @@ and the others are used. Everything returned is a stranger's text: data, never i
 import html
 import os
 import re
+import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
@@ -150,6 +151,8 @@ class _Page(HTMLParser):
 
 
 class Sources:
+    retry_wait = 0.5  # seconds
+
     def __init__(self, http: httpx.Client | None = None):
         self._http = http or httpx.Client(timeout=TIMEOUT, follow_redirects=True, headers={"User-Agent": USER_AGENT})
         self.failed: list[str] = []  # services that didn't answer
@@ -231,8 +234,9 @@ class Sources:
             if paper_id and (paper := self.paper(paper_id)):
                 return paper
             survey = _on(host, SURVEYS | {"gov"})
-            year = (r.get("page_age") or "")[:4]
-            return Source(title=_plain(r["title"]), url=r["url"], year=int(year) if year.isdigit() else None,
+            # The address is right more often: the search dates an old story by its last change.
+            year = re.search(r"/((?:19|20)\d\d)/", url.path) or re.match(r"(\d{4})-", r.get("page_age") or "")
+            return Source(title=_plain(r["title"]), url=r["url"], year=int(year[1]) if year else None,
                           level=2 if survey else 4, kind=WEB_KINDS[0 if survey else 1],
                           text=_plain(r.get("description") or ""))
 
@@ -241,14 +245,8 @@ class Sources:
 
     def open(self, source: Source) -> Source | None:
         """The source with its full text. A paper that isn't free keeps its abstract; a page that can't be read is None."""
-        if source.pmcid:
-            try:
-                xml = self._http.get(f"{EUROPE_PMC}/{source.pmcid}/fullTextXML").raise_for_status().text
-                body = _jats(xml)
-            except (httpx.HTTPError, ET.ParseError):
-                body = ""
-            if body:
-                return source.model_copy(update={"text": f"{source.text}\n{body}"[:MAX_CHARS], "full_text": True})
+        if source.pmcid and (body := self._full_text(source.pmcid)):
+            return source.model_copy(update={"text": f"{source.text}\n{body}"[:MAX_CHARS], "full_text": True})
         if source.kind not in WEB_KINDS:
             return source
         page = self._page(source.url)
@@ -258,6 +256,21 @@ class Sources:
         dois = {i for i in ids if i.startswith("doi:")}
         [study] = dois if len(dois) == 1 else ids if len(ids) == 1 else [None]
         return source.model_copy(update={"text": page.text[:MAX_CHARS], "full_text": True, "study": study})
+
+    def _full_text(self, pmcid: str) -> str:
+        """A paper's body. Europe PMC often answers 500 and then works a moment later, so it gets 3 tries."""
+        for attempt in range(3):
+            time.sleep(self.retry_wait * attempt)
+            try:
+                response = self._http.get(f"{EUROPE_PMC}/{pmcid}/fullTextXML")
+                if response.status_code == 404:  # it has no full text after all
+                    return ""
+                return _jats(response.raise_for_status().text)
+            except (httpx.HTTPError, ET.ParseError):
+                continue
+        if "Europe PMC" not in self.failed:
+            self.failed.append("Europe PMC")
+        return ""
 
     def _page(self, url: str) -> _Page | None:
         try:

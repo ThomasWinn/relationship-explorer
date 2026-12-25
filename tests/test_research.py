@@ -74,6 +74,54 @@ def test_numbers_are_read_as_written(text, found):
     assert numbers_in(text) == found
 
 
+@pytest.mark.parametrize("value, n, kept", [(45, 50, True), (50, 50, False), (45, None, False)])
+def test_how_many_people_took_part_is_not_a_finding(value, n, kept):
+    text = "45 of 50 women said width mattered more."
+    findings, dropped = check(text, number(value, "people"), n=n, of=source(text))
+    assert bool(findings) == kept and dict(dropped) == ({} if kept else {"only a head count": 1})
+
+
+DIVORCE = "The rate dropped 40% to 2.4 divorces per 1,000 people."
+
+
+@pytest.mark.parametrize("text, value, unit, kept", [
+    (DIVORCE, 2.4, "percent", False), (DIVORCE, 40, "percent", True), (DIVORCE, 2.4, "per 1,000 people", True),
+    ("Only five to 10 percent of couples did.", 10, "percent", True),
+    ("It was 41, 52 and 31 per cent.", 41, "percent", True), ("From 40-45% did.", 40, "percent", True),
+    ("It was 27 (31%) of them.", 27, "percent", False), ("They were 10 percentage points apart.", 10, "percent", False),
+    ("It was 13.12 (1.66) cm.", 13.12, "cm", True), ("It was 6.3 inches/16.0 cm.", 16.0, "inches", False),
+    ("They spent $1,200 on 3 dates.", 1200, "dollars", True), ("They spent $1,200 on 3 dates.", 3, "dollars", False)])
+def test_the_unit_has_to_belong_to_the_number(text, value, unit, kept):
+    findings, dropped = check(text, number(value, unit), of=source(text))
+    assert bool(findings) == kept and dict(dropped) == ({} if kept else {"unit not in quote": 1})
+
+
+@pytest.mark.parametrize("text, value, unit, why", [
+    ("Willingness fell (d = 1.13, SE = 0.01).", 1.13, "points", "test statistic"),
+    ("It differed, F(1,59) = 4.4, p < .05.", 4.4, "points", "test statistic"),
+    ("It differed, F(1,59) = 4.4, p < .05.", .05, "points", "test statistic"),
+    ("It was linked to age (β = 0.42).", 0.42, "points", "test statistic"),
+    ("Women chose larger sizes (M = 6.4 inches, N = 60).", 6.4, "inches", None),
+    ("It fell by 1.13 on average.", 1.13, "days", "unit not in quote"),
+    ("They dated for 14 months.", 14, "months", None), ("The average age was 21.", 21, "years", None),
+    ("They were 21-year-old men.", 21, "years", None)])
+def test_statistics_are_not_findings_and_times_need_their_unit(text, value, unit, why):
+    findings, dropped = check(text, number(value, unit), of=source(text))
+    assert bool(findings) == (why is None) and dict(dropped) == ({why: 1} if why else {})
+
+
+def test_a_standard_error_is_not_a_spread():
+    text = "The mean was 5.2 inches (SE = 0.01)."
+    assert check(text, number(5.2, "inches", sd=0.01), of=source(text))[0][0].sd is None
+
+
+@pytest.mark.parametrize("text", ["Others found 27% [ 32 ].", "Others found 27% (Smith et al., 2009).",
+                                  "Smith (2009) found 27%.", "It was 27% [3, 4-6]."])
+def test_a_paper_is_not_the_source_of_what_it_cites(text):
+    assert dict(check(text, number(27), of=source(text))[1]) == {"from another study": 1}
+    assert check(text, number(27), of=source(text, 4, "news or blog"))[0]  # a story reports studies
+
+
 def test_an_unbacked_spread_or_sample_size_is_left_empty():
     [f], _ = check("Of the women, 27% had ended a relationship over it.", number(27, sd=3), n=75)
     assert f.sd is None and f.n is None
