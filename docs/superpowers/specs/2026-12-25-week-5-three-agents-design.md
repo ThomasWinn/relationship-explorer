@@ -1,6 +1,6 @@
 # Week 5: three agents measured against one, and a public page
 
-Status: waiting for approval (Dec 25, 2026). Weeks 1 to 4 are in [the build plan](../../build-plan.md).
+Status: approved Dec 25, 2026. Weeks 1 to 4 are in [the build plan](../../build-plan.md).
 
 ## Goal
 
@@ -75,7 +75,7 @@ Extracting everything again with Opus isn't worth its cost.
 
 ### Who can ask
 
-**Anyone, up to a monthly limit the user sets** (decided Dec 25, 2026). Three guards:
+**Anyone, up to $10 a month** (decided Dec 25, 2026). Three guards:
 
 1. **The real limit:** a spend limit in the Claude Console on a workspace used only by the live page, so it can't touch the
    user's other work. When it's reached, requests fail with a 400 error.
@@ -120,7 +120,7 @@ A read-only MCP server offering the page's functions. First to be cut.
 
 ## Cost
 
-Not known until the paid ten-question run shows Sonnet's cost per answer. The comparison is about 160 answers and 160 cheap
+Not known until the first 3 questions, run under a small cap, show Sonnet's cost per answer. The comparison is about 160 answers and 160 cheap
 judgements. As a guide, if one Sonnet answer costs $0.04 and three agents cost 2.5 times that, it comes to about $9 plus the
 judge. The plan stops for a go-ahead with the measured number.
 

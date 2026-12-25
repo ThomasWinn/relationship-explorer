@@ -33,7 +33,7 @@
 ## Order
 
 Tasks 1, 2 and 4 are free and independent. Task 3 needs 1, 2 and a budget. Task 5 needs 4. Task 6 needs everything.
-**Before Task 3:** week 4 is finished, meaning Reddit loaded, claims tagged and the ten questions run once on Claude.
+**Before Task 3:** the user has read the 40 questions and approved a budget. The paid ten-question run was dropped on Dec 25, 2026.
 
 ---
 
@@ -58,11 +58,11 @@ def fill(question: Question, con) -> str   # `correct` with each slot computed f
 `row` picks the one result row whose values match it, such as `{"label": "through friends"}`. Percents are written to a whole
 number, counts with thousands separators.
 
-- [ ] Write failing tests on a small database: a count and a percent fill in; `row` matching 0 or 2 rows raises `ValueError`
+- [x] Write failing tests on a small database: a count and a percent fill in; `row` matching 0 or 2 rows raises `ValueError`
   naming the question; the committed file has 40 questions with kinds 14/10/6/5/5, unique ids, and none of `ask_ten.QUESTIONS`.
-- [ ] Implement `fill` through `agent._call`, so a key can only use a function the agents have.
-- [ ] Write the 40 questions. Each say-question's key rests on at least 30 posts, unless it's testing thin data.
-- [ ] Print every question with its filled key, and check each against a separate SQL query.
+- [x] Implement `fill` through `agent._call`, so a key can only use a function the agents have.
+- [x] Write the 40 questions. Each say-question's key rests on at least 30 posts, unless it's testing thin data.
+- [x] Print every question with its filled key, and check each against a separate SQL query.
 - [ ] **User:** reads the 40. Fix what they flag, then freeze the file.
 
 ### Task 2: Planner and checker
@@ -109,7 +109,8 @@ def paired_gap(a: list[bool], b: list[bool], draws=2000, seed=0) -> tuple[float,
   input names no design or model; a "cannot" question is right only when `can_answer` is false; a rerun skips saved answers;
   the script stops when `--max-cost` is reached.
 - [ ] Implement `--run DESIGN --model M --max-cost USD`, `--judge`, `--mark 20` (blind marking in the terminal) and `--report`.
-- [ ] Work out the cost from the paid ten-question run. **User: go-ahead with that number.**
+- [ ] **User: go-ahead for a small capped run.** Run 3 questions on both designs, work out the full cost from them, and get a
+  go-ahead with that number.
 - [ ] Run one agent, then three, on Sonnet 5.6, one question at a time so the times are fair. Judge both.
 - [ ] **User:** marks 20 blind. Under 18 matching, fix the judge's prompt and judge everything again.
 - [ ] Apply the rule. Run the winner on Haiku 5.5 and Opus 5.6, and pick the live model.
@@ -149,7 +150,7 @@ def may_ask(today: date, visit: int) -> str | None          # None, or the sente
   answer opens without a model call.
 - [ ] Implement. `ask()` reports a reached limit (a 400 that mentions usage limits, or a 429) as its own problem, apart from other errors.
 - [ ] Point Ask at the design and model Task 3 chose.
-- [ ] Set `DAILY_QUESTIONS` to the monthly limit divided by 30 and by the measured cost per answer.
+- [ ] Set `DAILY_QUESTIONS` to the monthly limit ($10) divided by 30 and by the measured cost per answer.
 
 ### Task 6: Launch
 
