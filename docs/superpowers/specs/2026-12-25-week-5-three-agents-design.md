@@ -1,6 +1,7 @@
 # Week 5: three agents measured against one, and a public page
 
-Status: approved Dec 25, 2026. Weeks 1 to 4 are in [the build plan](../../build-plan.md).
+Status: approved Dec 25, 2026. Changed Dec 26: the comparison is off for now and the research agent comes before the
+launch; see [the handoff](../../handoff-week-6.md). Weeks 1 to 4 are in [the build plan](../../build-plan.md).
 
 ## Goal
 

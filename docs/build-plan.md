@@ -89,6 +89,8 @@ Each week has one milestone and a "done" test you can check in five minutes. Wee
 
 ### Week 5, Jan 11 to 17: three agents, measured, and a public repo
 
+**Changed Dec 26, 2026:** the comparison is off for now, and the launch waits for week 6's research agent. See [the handoff](handoff-week-6.md).
+
 - Split into planner (picks the evidence that best answers the question, one kind or several, and breaks the question down), analyst (picks and runs the query functions) and checker (re-runs every number and confirms every quote exists in its source row). The code sends each agent and model call to Langfuse as its own span.
 - Run the same questions through one agent and through three. Record faithfulness, cost per answer and p95 latency, keep the design that wins, and write the decision record either way. Do the same for routing: cheap model for extraction and strong model for answers, against the strong model everywhere.
 - Build a small database for the live page: the same tables without post text, 35 MB against 2.8 GB, kept in a private repo. Anyone can ask, up to a monthly spend limit set in the Claude Console before the page goes live.

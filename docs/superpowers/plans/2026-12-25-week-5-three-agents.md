@@ -10,6 +10,9 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-25-week-5-three-agents-design.md`
 
+> **Changed Dec 26, 2026:** Task 3 is off for now, and the research agent is built before Tasks 5 and 6. Read
+> [the handoff](../../handoff-week-6.md) first.
+
 ## Global Constraints
 
 - No paid model call without the user's go-ahead for that spend.
@@ -94,7 +97,7 @@ def ask_team(question: str, team: Team, con, langfuse=None) -> Reply   # cost co
   Done Dec 25, three rounds on Qwen. The checker caught real misreadings, such as men and women "both" leading with the same
   topic, and also raised some false alarms. Median 78 s against 41 s for one agent. How the two compare is for Task 3 to say.
 
-### Task 3: The comparison
+### Task 3: The comparison (off for now, Dec 26)
 
 **Files:** Create `scripts/compare_answers.py`; modify `src/relationship_explorer/answer_eval.py`, `tests/test_answer_eval.py`,
 `DESIGN.md`. Runs go to `data/processed/answers/<design>-<model>/`, which is gitignored because answers contain quotes.
@@ -152,7 +155,7 @@ def may_ask(today: date, visit: int) -> str | None          # None, or the sente
   day's count resets the next day; a 400 naming usage limits shows "Live answers are paused" and the saved answers; a saved
   answer opens without a model call.
 - [ ] Implement. `ask()` reports a reached limit (a 400 that mentions usage limits, or a 429) as its own problem, apart from other errors.
-- [ ] Point Ask at the design and model Task 3 chose.
+- [ ] Point Ask at one answering agent plus the research agent, on the model the user picks after the 5 trial answers.
 - [ ] Set `DAILY_QUESTIONS` to the monthly limit ($10) divided by 30 and by the measured cost per answer.
 
 ### Task 6: Launch

@@ -248,3 +248,8 @@ Each record says what was chosen, what was rejected, and the number or fact that
 - **The problem:** asked whether dealbreakers have changed since 2017, the agent reported a rise. Within Reddit the share is roughly flat, 22% to 30%. YouTube and Bluesky posts only enter in later years, so the mix had changed, not the people.
 - **Chose:** a count by year that spans platforms returns a note saying so and suggesting one platform. The agent now reads the note and says a trend is hard to see.
 - **Limit:** the code checks that an answer's numbers are in its results. It can't check that a sentence describes them correctly. One of the ten test answers said men and women both rated looks highest, when women gave intelligence more points. Week 5's checker is meant to catch this kind of mistake.
+
+### Launch with a research agent, and without the one-vs-three comparison (Dec 26, 2026)
+
+- **Chose:** build the research agent before the launch, and answer every question in two parts: what people say online, and what studies show. Shares of posts come out of the answers, because "39% call it a dealbreaker" sounds like a fact about everyone when it rests on 31 posts.
+- **Put off:** the 40-question comparison of one agent and three, about $10 to $15 at a guess. The planner and checker are built but not used by the page. On ten questions with Qwen they caught real mistakes and raised false alarms, and a typical answer took 78 seconds instead of 41. That doesn't show which design is better, so this project makes no claim about it yet.
