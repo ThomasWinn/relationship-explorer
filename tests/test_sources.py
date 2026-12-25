@@ -105,3 +105,94 @@ def test_a_service_that_cannot_be_reached_is_skipped():
         raise httpx.ConnectError("down")
     s = Sources(httpx.Client(transport=httpx.MockTransport(broken)))
     assert s.papers("q") == [] and sorted(s.failed) == ["OpenAlex", "OpenAlex meaning search"]
+
+
+def test_less_than_and_greater_than_signs_survive():
+    text = "It fell (p < .05) and 31% said yes (n > 40)."
+    assert sources(Web(keyword=[work("A", abstract=text)])).papers("q")[0].text == text
+
+
+# The web, and opening what was found
+
+PMC_XML = """<article><front><article-meta><abstract><p>Short.</p></abstract></article-meta></front><body><sec>
+<title>Results</title><p>Women chose 6.4<sup>12</sup> inches.</p><table-wrap><caption><p>Table 1. Ages</p></caption>
+<table><tr><th>Variable</th><th>M</th><th>SD</th></tr><tr><td>Age</td><td><bold>24.7</bold></td><td>10.5</td></tr>
+</table></table-wrap></sec></body><back><ref-list><ref>Cited work, 99%.</ref></ref-list></back></article>"""
+FULL_TEXT = "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC1/fullTextXML"
+FREE = [{"doi": "10.1/a", "pmcid": "PMC1", "isOpenAccess": "Y"}]
+
+
+def test_open_reads_free_full_text_and_its_tables():
+    s = sources(Web(keyword=[work("A")], epmc=FREE, pages={FULL_TEXT: httpx.Response(200, text=PMC_XML)}))
+    opened = s.open(s.papers("q")[0])
+    assert opened.full_text and "Women chose 6.4 12 inches." in opened.text  # a footnote mark never joins a number
+    assert "Table 1. Ages" in opened.text and "Age | 24.7 | 10.5" in opened.text
+    assert "Women preferred six." in opened.text and "Cited work" not in opened.text
+
+
+def test_open_falls_back_to_the_abstract():
+    s = sources(Web(keyword=[work("A")], epmc=FREE))
+    opened = s.open(s.papers("q")[0])
+    assert not opened.full_text and opened.text == "Women preferred six."
+
+
+def result(url, title="A page", text="A snippet."):
+    return {"url": url, "title": title, "description": text, "page_age": "2024-02-05T00:00:00"}
+
+
+def open_page(page, url="https://blog.example.com/x", **web):
+    s = sources(Web(brave=[result(url)], pages={url: page}, **web))
+    return s.open(s.web("q")[0])
+
+
+def test_open_reads_a_page_without_scripts_or_menus():
+    opened = open_page("<title>T</title><nav>Menu 5%</nav><script>var a = '9%'</script><h1>Sleep</h1><p>About "
+                       "<b>31%</b> sleep apart &amp; like it.</p><table><tr><td>Men</td><td>45%</td></tr></table>"
+                       "<footer>Contact</footer>")
+    assert opened.full_text and opened.year == 2024
+    assert opened.text.splitlines() == ["Sleep", "About 31% sleep apart & like it.", "Men | 45%"]
+
+
+@pytest.mark.parametrize("page", [
+    httpx.Response(200, content=b"%PDF", headers={"content-type": "application/pdf"}),
+    httpx.Response(200, html="<p>" + "a" * 2_100_000), httpx.Response(403), httpx.Response(200, html="<p></p>")])
+def test_a_pdf_a_huge_page_a_blocked_page_and_an_empty_page_are_skipped(page):
+    assert open_page(page) is None
+
+
+@pytest.mark.parametrize("url, asked", [
+    ("https://pmc.ncbi.nlm.nih.gov/articles/PMC123/", "pmcid:PMC123"),
+    ("https://pubmed.ncbi.nlm.nih.gov/25487360/", "pmid:25487360"),
+    ("https://www.nature.com/articles/s41598-025-12607-1.pdf", "doi:10.1038/s41598-025-12607-1"),
+    ("https://journals.example.org/doi/full/10.1177/00221465?download=true", "doi:10.1177/00221465")])
+def test_a_web_result_that_is_a_paper_becomes_one(url, asked):
+    web = Web(brave=[result(url)])
+    web.replies = {}
+    def reply(request):
+        if request.url.path == f"/works/{asked}":
+            return httpx.Response(200, json=work("The paper"))
+        return web(request)
+    [paper] = Sources(httpx.Client(transport=httpx.MockTransport(reply))).web("q")
+    assert (paper.title, paper.level) == ("The paper", 1)
+
+
+@pytest.mark.parametrize("links, study", [
+    (["https://doi.org/10.1/a", "https://doi.org/10.1/A", "https://example.com"], "doi:10.1/a"),
+    (["https://doi.org/10.1/a", "https://doi.org/10.2/b"], None),
+    (["https://pubmed.ncbi.nlm.nih.gov/123/"], "pmid:123"), ([], None)])
+def test_a_page_that_links_one_study_remembers_it(links, study):
+    page = "<p>A new study.</p>" + "".join(f'<a href="{u}">x</a>' for u in links)
+    assert open_page(page).study == study
+
+
+@pytest.mark.parametrize("url, level, kind", [
+    ("https://www.pewresearch.org/x", 2, "large survey"), ("https://www.cdc.gov/x", 2, "large survey"),
+    ("https://notpewresearch.org/x", 4, "news or blog"), ("https://blog.example.com/x", 4, "news or blog")])
+def test_web_levels(url, level, kind):
+    [page] = sources(Web(brave=[result(url)])).web("q")
+    assert (page.level, page.kind, page.text) == (level, kind, "A snippet.")
+
+
+def test_sites_of_unsourced_numbers_and_plain_http_are_left_out():
+    urls = ["https://worldmetrics.org/x", "https://www.quora.com/x", "http://example.com/x"]
+    assert sources(Web(brave=[result(u) for u in urls])).web("q") == []
