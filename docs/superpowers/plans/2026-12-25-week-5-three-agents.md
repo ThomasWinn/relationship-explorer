@@ -128,10 +128,11 @@ def build_live(source: Path, target: Path, saved: dict[str, Reply]) -> None
 def saved_answers(con) -> dict[str, Reply]   # {} when the table is missing, as in the full database
 ```
 
-- [ ] Write failing tests: every function in `queries.py` returns the same `Result` from both databases; no `text` is left; a
+- [x] Write failing tests: every function in `queries.py` returns the same `Result` from both databases; no `text` is left; a
   post with no preference has no `url`; saved replies come back equal; the transcripts and embeddings tables aren't in it.
-- [ ] Implement: `posts.text` becomes `''`, `thread_id` becomes null, and `videos` and `post_embeddings` stay empty.
-- [ ] Build it from the real database. Expected: under 60 MB, and the same results from every function.
+- [x] Implement: `posts.text` becomes `''`, `thread_id` becomes null, and `videos` and `post_embeddings` stay empty.
+- [x] Build it from the real database. Expected: under 60 MB, and the same results from every function.
+  Done Dec 25: 37 MB, 302 calls compared with none different. No saved answers yet; Task 5 adds them.
 
 ### Task 5: A page that's safe to open to anyone
 
