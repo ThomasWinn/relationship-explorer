@@ -137,12 +137,13 @@ def view_of(text):
 
 
 def by_word(user):
-    return Sorting(posts=[SortedPost(id=i, quote=t, view=view_of(t), whose="reported" if "She" in t else "own")
+    return Sorting(posts=[SortedPost(id=i, quote=t, view=view_of(t))
                           for i, t in shown(user).items()])
 
 
 def agrees(user):
-    return Second(says="", view=view_of(shown(user)["p1"]))
+    text = shown(user)["p1"]
+    return Second(says="", whose="reported" if "She" in text else "own", view=view_of(text))
 
 
 def run(con, first=by_word, second=agrees, question="What size of cat is best?", words=SIZE, views=VIEWS):
@@ -165,7 +166,7 @@ def test_posts_are_counted_by_view(con):
 
 def test_a_post_that_fails_the_second_look_is_not_counted(con):
     add(con, "I like a big cat.", "I like a small cat.")
-    result, *_ = run(con, second=lambda user: Second(says="", view="v1"))
+    result, *_ = run(con, second=lambda user: Second(says="", whose="own", view="v1"))
     assert [r["posts"] for r in result.rows] == [1, 0]
 
 
@@ -177,15 +178,15 @@ def test_the_second_look_sees_one_post_and_not_the_first_answer(con):
 
 def test_words_the_post_does_not_have_are_dropped(con):
     add(con, "I like a big cat.")
-    invented = Sorting(posts=[SortedPost(id="p1", quote="Big cats rule.", view="v1", whose="own")])
+    invented = Sorting(posts=[SortedPost(id="p1", quote="Big cats rule.", view="v1")])
     result, *_ = run(con, first=lambda user: invented)
     assert result.n == 0 and result.rows[0]["quotes"] == []
 
 
 def test_unknown_posts_and_views_are_ignored(con):
     add(con, "I like a big cat.")
-    odd = Sorting(posts=[SortedPost(id="p9", quote="I like a big cat.", view="v1", whose="own"),
-                         SortedPost(id="p1", quote="I like a big cat.", view="v5", whose="own")])
+    odd = Sorting(posts=[SortedPost(id="p9", quote="I like a big cat.", view="v1"),
+                         SortedPost(id="p1", quote="I like a big cat.", view="v5")])
     assert run(con, first=lambda user: odd)[0].n == 0
 
 
@@ -227,3 +228,16 @@ def test_a_model_that_is_down_is_named(con):
     add(con, "I like a big cat.")
     result, *_ = run(con, first=lambda user: httpx.ConnectError("down"))
     assert result.n == 0 and "1 couldn't be sorted" in result.note
+
+
+def test_a_second_look_that_fails_is_named(con):
+    add(con, "I like a big cat.")
+    result, *_ = run(con, second=lambda user: httpx.ConnectError("down"))
+    assert result.n == 0 and "1 couldn't be sorted" in result.note
+
+
+def test_a_local_model_gets_one_post_at_a_time(con, monkeypatch):
+    add(con, "I like a big cat.", "I like a small cat.")
+    assert len(run(con)[2].sent) == 1
+    monkeypatch.setattr(Scripted, "model", "qwen/qwen4-35b-a3b")
+    assert len(run(con)[2].sent) == 2
