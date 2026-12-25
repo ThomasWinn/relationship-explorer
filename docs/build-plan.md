@@ -82,7 +82,7 @@ Each week has one milestone and a "done" test you can check in five minutes. Wee
 
 ### Week 4, Jan 4 to 10: Reddit extraction and one agent behind a Streamlit page
 
-- Reddit batch: about 7,500 posts from 2017 to 2026 (Arctic Shift), spread evenly by year, leaving out r/Tinder and r/hingeapp. It waits until the Qwen tuning ends and 50 hand-labeled Reddit posts pick the model. With Sonnet 5.6 it costs about $20 to $25. The page works without it.
+- Reddit batch: about 7,500 posts from 2017 to 2026 (Arctic Shift), spread evenly by year, leaving out r/Tinder and r/hingeapp. It runs on Sonnet 5.6 and costs about $20 to $25; 50 hand-labeled Reddit posts first show how accurate it is there. The page works without it.
 - Tag each claim with who it's about (women, men, people or one person) in a separate step after extraction, so the extraction scores stay valid. One agent picks from a few fixed query functions and returns a chart, counts and linked quotes. Code draws every number from the results. Put it behind a Streamlit page with three views (query, sources, ask), run on your laptop. The pipeline and evals run as plain Python scripts.
 
 **Done when:** 10 sample questions asked on the page each come back with a chart and sources.

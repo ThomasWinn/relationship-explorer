@@ -55,8 +55,14 @@ who it's about: `women`, `men`, `people` or `one_person`.
 
 - **Topics `commitment` and `dating_behavior`.** They would cover about 90 of the pilot's 154 `other` rows. The
   topics stay frozen; `other` rows can be sorted later the same way, from their quotes.
-- **The Reddit batch** (about $20 to $25 with Sonnet), until the Qwen tuning ends and a model is picked. Label
-  50 Reddit posts first: the scores so far cover only YouTube and Bluesky.
+
+### The Reddit batch: Claude Sonnet 5.6 (decided Dec 25, 2026)
+
+- **Why not Qwen:** two long sessions of prompt tuning took it from F1 0.71 to 0.80 on the test posts, against Sonnet's 0.85, and
+  the second added nothing. Sonnet costs about $20 for the batch, is already in the pipeline, and wrote the YouTube
+  and Bluesky rows, so a gap between sources can't come from two models.
+- **Effort stays low** unless a small test shows a clear gain (plan, Task 7). The saved rows were made at low.
+- **50 Reddit posts get labeled first**, now to know how far to trust the rows, not to pick the model.
 
 Part 2 doesn't wait for any of this. It starts on the 3,080 rows already saved.
 
