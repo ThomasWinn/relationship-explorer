@@ -8,6 +8,7 @@ import hashlib
 import random
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -20,6 +21,10 @@ EVAL_DIR = REPO_ROOT / "evals" / "extraction"
 SAMPLE_PATH = EVAL_DIR / "sample.jsonl"
 LABELS_PATH = EVAL_DIR / "labels.jsonl"
 SEED = "week3-enriched"
+REDDIT_SAMPLE_PATH = EVAL_DIR / "reddit_sample.jsonl"
+REDDIT_LABELS_PATH = EVAL_DIR / "reddit_labels.jsonl"
+# About using one dating app, more than about what people want in a partner.
+SKIPPED_SUBREDDITS = ("Tinder", "hingeapp")
 # The run whose rows open on the labeling page as drafts. It isn't one of the models
 # compared, so the scorer leaves it out.
 DRAFT_MODEL = "claude-opus-5-5-max"
@@ -85,6 +90,31 @@ def sample(con: duckdb.DuckDBPyConnection, n: int = 150, n_tune: int = 50, seed:
                              "split": split, "weight": round(len(strata[stratum]) / k, 2)})
     # Tune posts first, since they're labeled first; within a split, mixed by key so groups don't cluster.
     return sorted(rows, key=lambda r: (r["split"] != "tune", r["key"]))
+
+
+def reddit_sample(con: duckdb.DuckDBPyConnection, years: Iterable[int] = range(2017, 2027), per_year: int = 750,
+                  labeled_per_year: int = 5, seen: Iterable[str] = (), seed: str = "week4-reddit") -> list[dict]:
+    """Draw the Reddit batch: the same number of posts each year, a few of them set aside to label by hand.
+
+    Posts whose key is in seen can be drawn, but never to label: their rows have been read.
+    Posts are ordered by a seeded hash of their id, as in sample().
+    """
+    by_year = defaultdict(list)
+    for post_id, year in con.execute(
+        "SELECT post_id, year(posted_at AT TIME ZONE 'UTC') FROM posts WHERE platform = 'reddit' "
+        "AND posted_at IS NOT NULL AND url IS NOT NULL AND channel NOT IN (SELECT unnest(?::VARCHAR[]))",
+        [list(SKIPPED_SUBREDDITS)],
+    ).fetchall():
+        by_year[year].append(post_id)
+    seen, rows = set(seen), []
+    for year in years:
+        drawn = sorted(by_year[year], key=lambda pid: hashlib.sha256(f"{seed}:{pid}".encode()).hexdigest())[:per_year]
+        keys = [post_key(post_id) for post_id in drawn]
+        labeled = set([k for k in keys if k not in seen][:labeled_per_year])
+        rows += [{"key": k, "platform": "reddit", "year": year,
+                  "split": "reddit-labels" if k in labeled else "reddit", "weight": 1} for k in keys]
+    # Posts to label first; within a split, mixed by key so years don't cluster.
+    return sorted(rows, key=lambda r: (r["split"] != "reddit-labels", r["key"]))
 
 
 def check_label(key: str, split: str, preferences: list[dict], text: str) -> dict:

@@ -9,6 +9,7 @@ from relationship_explorer.extraction_eval import (
     check_label,
     flagged,
     post_key,
+    reddit_sample,
     sample,
     save_label,
 )
@@ -75,6 +76,35 @@ def test_weights_stand_for_every_post(con):
 def test_sample_is_the_same_every_run_for_a_seed(con):
     assert sample(con, n=150, n_tune=50) == sample(con, n=150, n_tune=50)
     assert sample(con, n=150, n_tune=50, seed="other") != sample(con, n=150, n_tune=50)
+
+
+@pytest.fixture
+def reddit_con():
+    con = duckdb.connect(":memory:")
+    create_tables(con)
+    insert_rows(con, "posts", [
+        Post(post_id=f"reddit:t3_{channel}{year}n{i}", platform="reddit", text="He has to be tall.", channel=channel,
+             url="https://www.reddit.com/comments/a/", posted_at=f"{year}-06-01T00:00:00Z", fetched_at=FETCHED)
+        for year in (2016, 2017, 2018) for channel in ("dating", "Tinder", "hingeapp") for i in range(30)]
+        + [post("youtube:c1", "He has to be tall.")])
+    yield con
+    con.close()
+
+
+def test_reddit_sample_takes_the_same_number_a_year_and_skips_the_app_subreddits(reddit_con):
+    rows = reddit_sample(reddit_con, years=range(2017, 2019), per_year=20, labeled_per_year=5)
+    assert Counter((r["year"], r["split"]) for r in rows) == {
+        (2017, "reddit-labels"): 5, (2017, "reddit"): 15, (2018, "reddit-labels"): 5, (2018, "reddit"): 15}
+    allowed = {post_key(f"reddit:t3_dating{year}n{i}") for year in (2017, 2018) for i in range(30)}
+    assert len({r["key"] for r in rows}) == 40 and {r["key"] for r in rows} <= allowed
+    assert rows == reddit_sample(reddit_con, years=range(2017, 2019), per_year=20, labeled_per_year=5)
+
+
+def test_posts_already_read_are_never_set_aside_to_label(reddit_con):
+    seen = {post_key(f"reddit:t3_dating2017n{i}") for i in range(20)}
+    rows = reddit_sample(reddit_con, years=[2017], per_year=30, labeled_per_year=5, seen=seen)
+    assert len(rows) == 30
+    assert not seen & {r["key"] for r in rows if r["split"] == "reddit-labels"}
 
 
 TEXT = "As a 31F I need a man who's at least 6ft."

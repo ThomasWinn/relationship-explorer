@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Score each model's extraction run against the hand labels.
 
-Reads evals/extraction/labels.jsonl and every run saved under
+Reads evals/extraction/labels.jsonl (reddit_labels.jsonl for --set reddit-labels) and every run saved under
 data/processed/extractions/<model>/<prompt version>/<set>/, each model at its own
 prompt's current version (Claude models share one, Qwen has its own) unless
 --prompt-version names one for all, and prints a row per model. "F1 (w)" counts each post as the posts it stands for in the corpus; the other
 columns count each eval post once. Below the table, each F1 gets a 95% range from
 resampling the posts, with each model's gap to the best on the same resamples.
 
---diff MODEL lists, for each tuning post the model got wrong, the rows it missed and
+--diff MODEL lists, for each post the model got wrong, the rows it missed and
 the rows it added, with their quotes, for prompt work. It refuses the test set: test
 posts are scored, never read.
 
@@ -30,6 +30,8 @@ from relationship_explorer.extraction import PROMPTS, family
 from relationship_explorer.extraction_eval import (
     DRAFT_MODEL,
     LABELS_PATH,
+    REDDIT_LABELS_PATH,
+    REDDIT_SAMPLE_PATH,
     SAMPLE_PATH,
     bootstrap_f1,
     interval,
@@ -74,21 +76,23 @@ def diff(labels: dict, predicted: dict, texts: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--set", choices=["tune", "test"], default="tune")
+    parser.add_argument("--set", choices=["tune", "test", "reddit-labels"], default="tune")
     parser.add_argument("--prompt-version", help="score this version for every model")
-    parser.add_argument("--diff", metavar="MODEL", help="list one model's mistakes on the tuning posts")
+    parser.add_argument("--diff", metavar="MODEL", help="list one model's mistakes (not on the test posts)")
     args = parser.parse_args()
     if args.diff and args.set == "test":
-        sys.exit("--diff only works on the tuning set: test posts are scored, never read.")
+        sys.exit("--diff refuses the test set: test posts are scored, never read.")
 
-    sample = {r["key"]: r for r in read_jsonl(SAMPLE_PATH)}
-    labels = ({r["key"]: r["preferences"] for r in read_jsonl(LABELS_PATH) if r["split"] == args.set}
-              if LABELS_PATH.exists() else {})
+    reddit = args.set == "reddit-labels"
+    sample_path, labels_path = (REDDIT_SAMPLE_PATH, REDDIT_LABELS_PATH) if reddit else (SAMPLE_PATH, LABELS_PATH)
+    sample = {r["key"]: r for r in read_jsonl(sample_path)}
+    labels = ({r["key"]: r["preferences"] for r in read_jsonl(labels_path) if r["split"] == args.set}
+              if labels_path.exists() else {})
     if not labels:
         sys.exit(f"No {args.set} posts are labeled yet.")
     con = duckdb.connect(str(DB_PATH), read_only=True)
     texts = {key: text for post_id, text in con.execute(
-                 "SELECT post_id, text FROM posts WHERE platform IN ('youtube', 'bluesky')").fetchall()
+                 "SELECT post_id, text FROM posts WHERE (platform = 'reddit') = ?", [reddit]).fetchall()
              if (key := post_key(post_id)) in labels}
     con.close()
     weights = {key: sample[key]["weight"] for key in labels}

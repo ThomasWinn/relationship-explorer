@@ -7,15 +7,21 @@ max effort, to correct. Every save rewrites evals/extraction/labels.jsonl, which
 offsets and no post text. Post text stays on this machine: the server listens on
 127.0.0.1 only and reads it from the local DB.
 
+--set reddit shows the 50 Reddit posts set aside to label instead, on port 8003, and
+saves to evals/extraction/reddit_labels.jsonl.
+
 Usage:
     uv run python scripts/label_extraction_server.py
+    uv run python scripts/label_extraction_server.py --set reddit
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import ClassVar
 
 import duckdb
@@ -26,6 +32,8 @@ from relationship_explorer.extraction_eval import (
     DRAFT_MODEL,
     EVAL_DIR,
     LABELS_PATH,
+    REDDIT_LABELS_PATH,
+    REDDIT_SAMPLE_PATH,
     SAMPLE_PATH,
     check_label,
     post_key,
@@ -34,17 +42,18 @@ from relationship_explorer.extraction_eval import (
 from relationship_explorer.schema import Gender, Stance, Topic
 from relationship_explorer.storage import read_jsonl
 
-PORT = 8001
+PORT, REDDIT_PORT = 8001, 8003  # 8002 is label_about_server.py
 
 
-def load_posts() -> list[dict]:
-    sample = list(read_jsonl(SAMPLE_PATH))
+def load_posts(reddit: bool = False) -> list[dict]:
+    sample = ([r for r in read_jsonl(REDDIT_SAMPLE_PATH) if r["split"] == "reddit-labels"] if reddit
+              else list(read_jsonl(SAMPLE_PATH)))
     keys = {r["key"] for r in sample}
     with duckdb.connect(str(DB_PATH), read_only=True) as con:
         rows = con.execute("""
             SELECT p.post_id, p.text, v.title FROM posts p
             LEFT JOIN videos v ON p.platform = 'youtube' AND v.video_id = p.thread_id
-            WHERE p.platform IN ('youtube', 'bluesky')""").fetchall()
+            WHERE (p.platform = 'reddit') = ?""", [reddit]).fetchall()
     found = {post_key(pid): (text, title) for pid, text, title in rows if post_key(pid) in keys}
     drafts = {}  # the newest draft of each post wins
     paths = sorted(EXTRACTIONS_DIR.glob(f"{DRAFT_MODEL}/*/*/batch-*.jsonl"), key=os.path.getmtime)
@@ -65,6 +74,7 @@ def load_posts() -> list[dict]:
 
 class Handler(BaseHTTPRequestHandler):
     posts: ClassVar[list[dict]] = []
+    labels_path: ClassVar[Path] = LABELS_PATH
 
     def send(self, status: int, body: bytes, content_type: str) -> None:
         self.send_response(status)
@@ -82,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/guide":
             self.send(200, (EVAL_DIR / "README.md").read_bytes(), "text/plain; charset=utf-8")
         elif self.path == "/api/posts":
-            labels = {r["key"]: r for r in read_jsonl(LABELS_PATH)} if LABELS_PATH.exists() else {}
+            labels = {r["key"]: r for r in read_jsonl(self.labels_path)} if self.labels_path.exists() else {}
             self.send_json(200, {"posts": self.posts, "labels": labels, "topics": [t.value for t in Topic],
                                  "stances": [s.value for s in Stance], "genders": [g.value for g in Gender]})
         else:
@@ -100,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
             row = check_label(post["key"], post["split"], body.get("preferences", []), post["text"])
         except (ValueError, KeyError, TypeError) as err:
             return self.send_json(400, {"error": str(err)[:300]})
-        save_label(row, LABELS_PATH, index)
+        save_label(row, self.labels_path, index)
         self.send_json(200, row)
 
     def log_message(self, format, *args) -> None:  # keep the terminal quiet; requests carry post keys only
@@ -108,10 +118,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    Handler.posts = load_posts()
-    labeled = len(list(read_jsonl(LABELS_PATH))) if LABELS_PATH.exists() else 0
-    print(f"{len(Handler.posts)} posts, {labeled} labeled. Open http://127.0.0.1:{PORT} (Ctrl-C to stop)")
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--set", choices=["eval", "reddit"], default="eval")
+    reddit = parser.parse_args().set == "reddit"
+    port = REDDIT_PORT if reddit else PORT
+    Handler.posts = load_posts(reddit)
+    Handler.labels_path = path = REDDIT_LABELS_PATH if reddit else LABELS_PATH
+    labeled = len(list(read_jsonl(path))) if path.exists() else 0
+    print(f"{len(Handler.posts)} posts, {labeled} labeled. Open http://127.0.0.1:{port} (Ctrl-C to stop)", flush=True)
+    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
 
 
 if __name__ == "__main__":

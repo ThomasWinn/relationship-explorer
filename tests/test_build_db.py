@@ -105,8 +105,11 @@ def make_extractions(tmp_path):
         extraction(f"bluesky:at://{DID}/app.bsky.feed.post/a", []),  # nothing stated
         extraction("youtube:gone", [TALL]),  # its post is no longer collected
     ])
-    # Runs on the labeled sample are for scoring, never loaded.
-    write(root / "claude-haiku-5-5" / "v1" / "test" / "batch-0001.jsonl", [extraction("youtube:c1", [TALL])])
+    write(root / "claude-haiku-5-5" / "v1" / "reddit" / "batch-0001.jsonl", [
+        extraction("reddit:t3_1l7a", [{**TALL, "quote": "Is 5'9 too short?"}])])
+    # Runs on the labeled samples are for scoring, never loaded.
+    for labeled in ("test", "reddit-labels"):
+        write(root / "claude-haiku-5-5" / "v1" / labeled / "batch-0001.jsonl", [extraction("youtube:c1", [TALL, TALL])])
     return root
 
 
@@ -204,12 +207,15 @@ def test_loads_preferences_from_full_runs_only(tmp_path):
     extractions = make_extractions(tmp_path)
     run(tmp_path, extractions_dir=extractions)
     counts = run(tmp_path, extractions_dir=extractions)  # a rebuild doesn't duplicate them
-    assert counts["preferences"] == 1
+    assert counts["preferences"] == 2
     assert counts["preferences_unlinked"] == 1  # youtube:gone has no post to link to
     con = duckdb.connect(str(tmp_path / "explorer.duckdb"))
     assert con.execute(
-        "SELECT post_id, model, prompt_version, topic, stance, dealbreaker, quote, source_url FROM preferences"
+        "SELECT post_id, model, prompt_version, topic, stance, dealbreaker, quote, source_url FROM preferences "
+        "ORDER BY post_id"
     ).fetchall() == [
+        ("reddit:t3_1l7a", "claude-haiku-5-5", "v1", "height", "claims", None, "Is 5'9 too short?",
+         "https://www.reddit.com/r/dating/comments/1l7a/"),
         ("youtube:c1", "claude-haiku-5-5", "v1", "height", "claims", None, "Height is overrated.",
          "https://www.youtube.com/watch?v=v1&lc=c1"),
     ]

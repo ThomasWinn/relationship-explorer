@@ -137,12 +137,12 @@ def _transcripts(transcripts_dir: Path, private_db_path: Path) -> int:
 
 
 def _preferences(con: duckdb.DuckDBPyConnection, extractions_dir: Path) -> tuple[int, int]:
-    """Load full runs (<model>/<prompt_version>/all/batch-*.jsonl); runs on the labeled sample are only scored.
+    """Load full runs (<model>/<prompt_version>/all/ and /reddit/); runs on the labeled samples are only scored.
 
     Returns (loaded, unlinked): a preference whose post is no longer collected has no link, so it's left out.
     """
     records = {}
-    for path in sorted(extractions_dir.glob("*/*/all/batch-*.jsonl")):
+    for path in sorted(p for s in ("all", "reddit") for p in extractions_dir.glob(f"*/*/{s}/batch-*.jsonl")):
         for r in read_jsonl(path):
             records[(r["post_id"], r["model"], r["prompt_version"])] = r  # a rerun replaces, never doubles
     if not records:

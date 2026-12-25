@@ -8,6 +8,8 @@ measures the model against people, not against another model.
 |---|---|
 | `sample.jsonl` | The 150 posts: a key per post (a hash of its `post_id`), its platform, whether the keyword filter flagged it, its split and its weight. No post text. |
 | `labels.jsonl` | The hand labels, one row per post. No post text: quotes are character offsets. |
+| `reddit_sample.jsonl` | The 7,500 Reddit posts of the week 4 batch, 750 a year from 2017 to 2026: a key per post, its year and its split. No post text. |
+| `reddit_labels.jsonl` | The hand labels for the 50 Reddit posts in the `reddit-labels` split, in the same format as `labels.jsonl`. |
 | `README.md` | This file, and the labeling guide below. The extraction prompt is built from the guide, so people and models follow the same rules. |
 | `label.html` | The labeling page, served by `scripts/label_extraction_server.py`. |
 
@@ -33,6 +35,17 @@ Prompt work reads only the 50 tuning posts. Some test posts have been seen anywa
 in an earlier draw that was discarded, while this guide was being written; 1 while
 testing the labeling page; and a few words each of 14 that a separate review session
 flagged, shown in its summary. None is used as an example here or in the prompt.
+
+### The 50 Reddit posts
+
+The 150 posts hold no Reddit, so 50 more measure the model there. `scripts/sample_reddit_batch.py`
+draws the batch with a fixed seed, leaving out r/Tinder and r/hingeapp, and sets aside
+5 posts a year. They're ordinary posts: the keyword filter plays no part, and every
+weight is 1. None comes from the pilot run, whose rows had been read. They only score
+the model, and no prompt is tuned on them.
+
+Label them with `scripts/label_extraction_server.py --set reddit` (http://127.0.0.1:8003), and
+score them with `scripts/score_extraction.py --set reddit-labels`.
 
 ## How to label
 

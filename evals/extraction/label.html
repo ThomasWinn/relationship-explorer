@@ -137,8 +137,8 @@ function render() {
   const done = split => posts.filter(q => q.split === split && labels[q.key]).length;
   const all = split => posts.filter(q => q.split === split).length;
   $("badge").textContent = p.split; $("badge").className = "badge " + p.split; $("platform").textContent = p.platform;
-  $("progress").textContent = `Post ${i + 1} of ${posts.length} · labeled: tune ${done("tune")}/${all("tune")}, ` +
-    `test ${done("test")}/${all("test")}`;
+  $("progress").textContent = `Post ${i + 1} of ${posts.length} · labeled: ` +
+    [...new Set(posts.map(q => q.split))].map(split => `${split} ${done(split)}/${all(split)}`).join(", ");
   $("video").textContent = p.video ? "Video: " + p.video : "";
   renderText(p, thoughts);
   $("state").textContent = msg; $("state").className = cls;

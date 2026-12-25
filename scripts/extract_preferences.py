@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Extract preferences from YouTube comments and Bluesky posts with one model.
+"""Extract preferences from YouTube comments, Bluesky posts and Reddit posts with one model.
 
 --set tune or test runs on that split of the eval sample (evals/extraction/sample.jsonl),
 for scoring. --set fresh runs on 200 random posts outside the eval sample, drawn with a
 fixed seed: nothing labels them, so their rows are read by hand to check precision on
 posts like the whole corpus. --set all runs on every YouTube and Bluesky post;
-build_db.py loads only these full runs into the preferences table. Output goes to
+--set reddit runs on the 7,500 Reddit posts in evals/extraction/reddit_sample.jsonl, and
+--set reddit-labels on the 50 of them labeled by hand, for scoring. build_db.py loads
+only the all and reddit runs into the preferences table. Output goes to
 data/processed/extractions/<model>/<prompt version>/<set>/. Reruns skip posts
 already saved, so a stopped run picks up where it left off.
 
@@ -52,7 +54,11 @@ from relationship_explorer.extraction import (
     family,
     run,
 )
-from relationship_explorer.extraction_eval import SAMPLE_PATH, post_key
+from relationship_explorer.extraction_eval import (
+    REDDIT_SAMPLE_PATH,
+    SAMPLE_PATH,
+    post_key,
+)
 from relationship_explorer.storage import read_jsonl
 
 FRESH_SIZE, FRESH_SEED = 200, 7
@@ -60,27 +66,31 @@ FRESH_SIZE, FRESH_SEED = 200, 7
 POSTS = """
 SELECT p.post_id, p.platform, p.text, v.title
 FROM posts p LEFT JOIN videos v ON p.platform = 'youtube' AND v.video_id = p.thread_id
-WHERE p.platform IN ('youtube', 'bluesky')
+WHERE p.platform IN (SELECT unnest(?::VARCHAR[]))
 ORDER BY p.post_id
 """
 
 
 def load_items(which: str) -> list[Item]:
+    reddit = which.startswith("reddit")
     with duckdb.connect(str(DB_PATH), read_only=True) as con:
-        items = [Item(post_id=r[0], platform=r[1], text=r[2], video=r[3]) for r in con.execute(POSTS).fetchall()]
+        rows = con.execute(POSTS, [["reddit"] if reddit else ["youtube", "bluesky"]]).fetchall()
+    items = [Item(post_id=r[0], platform=r[1], text=r[2], video=r[3]) for r in rows]
     if which == "all":
         return items
     if which == "fresh":
         sampled = {r["key"] for r in read_jsonl(SAMPLE_PATH)}
         return random.Random(FRESH_SEED).sample([i for i in items if post_key(i.post_id) not in sampled], FRESH_SIZE)
     by_key = {post_key(item.post_id): item for item in items}
+    if reddit:  # the batch covers the labeled posts too
+        return [by_key[r["key"]] for r in read_jsonl(REDDIT_SAMPLE_PATH) if which in ("reddit", r["split"])]
     return [by_key[r["key"]] for r in read_jsonl(SAMPLE_PATH) if r["split"] == which]
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--model", required=True)
-    p.add_argument("--set", choices=["tune", "test", "fresh", "all"], default="tune")
+    p.add_argument("--set", choices=["tune", "test", "fresh", "all", "reddit-labels", "reddit"], default="tune")
     p.add_argument("--limit", type=int, help="extract at most this many posts")
     p.add_argument("--shard", metavar="K/N", help="take every Nth post from the Kth, to run N processes at once")
     p.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], default=EFFORT)
