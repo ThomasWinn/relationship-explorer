@@ -143,7 +143,8 @@ def by_word(user):
 
 def agrees(user):
     text = shown(user)["p1"]
-    return Second(says="", whose="reported" if "She" in text else "own", view=view_of(text))
+    return Second(says="", whose="reported" if "She" in text else "own", right_person=True, said_outright=True,
+                  view=view_of(text))
 
 
 def run(con, first=by_word, second=agrees, question="What size of cat is best?", words=SIZE, views=VIEWS):
@@ -166,7 +167,8 @@ def test_posts_are_counted_by_view(con):
 
 def test_a_post_that_fails_the_second_look_is_not_counted(con):
     add(con, "I like a big cat.", "I like a small cat.")
-    result, *_ = run(con, second=lambda user: Second(says="", whose="own", view="v1"))
+    result, *_ = run(con, second=lambda user: Second(says="", whose="own", right_person=True, said_outright=True,
+                                                                view="v1"))
     assert [r["posts"] for r in result.rows] == [1, 0]
 
 
@@ -241,3 +243,15 @@ def test_a_local_model_gets_one_post_at_a_time(con, monkeypatch):
     assert len(run(con)[2].sent) == 1
     monkeypatch.setattr(Scripted, "model", "qwen/qwen4-35b-a3b")
     assert len(run(con)[2].sent) == 2
+
+
+def test_an_empty_answer_about_one_post_means_no_view(con):
+    add(con, "I like a big cat.")
+    result, _, first, _ = run(con, first=lambda user: Sorting(posts=[]))
+    assert result.n == 0 and len(first.sent) == 1 and "couldn't be sorted" not in result.note
+
+
+@pytest.mark.parametrize("changes", [{"right_person": False}, {"said_outright": False}])
+def test_a_view_counts_only_from_the_right_person_and_said_outright(con, changes):
+    add(con, "I like a big cat.")
+    assert run(con, second=lambda user: agrees(user).model_copy(update=changes))[0].n == 0
