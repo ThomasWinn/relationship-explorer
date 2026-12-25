@@ -340,3 +340,22 @@ renamed in plain words. `hcmst.py` maps each to its HCMST variable (`w1_` for
   Negative numbers, the survey's code for a refusal, are null (21 partner ages).
 - **Encoding:** the labels are Windows-1252, so "Bachelor’s degree" is read as
   such rather than with a stray control character.
+
+## The chart library
+
+`data/processed/datasets/` holds the datasets charts are drawn from. Each is a parquet file, a card (`.json`) saying who was
+asked, when, by whom and what every column means, and the vectors used to search the columns (`.npy`). It stays out of git.
+
+- `uv run python scripts/build_library.py` builds the first three: couples, speed daters and the General Social Survey (about 2 minutes).
+- `uv run python -m relationship_explorer.datacharts "your question"` draws from them. When none answers, it looks for an open
+  dataset, saves it here and draws from that. Those cards say `"checked": false` until a person has looked at them.
+
+### General Social Survey
+
+75,699 US adults, 1972 to 2024, from NORC at the University of Chicago ([gss.norc.org](https://gss.norc.org)). Downloaded once to
+`data/raw/gss/`, which stays out of git. Shares use the weight `wtssps`.
+
+- **2012 is left out for how often people had sex:** in this release (r3a) about 400 people who said "not at all" are marked as not asked.
+- **Since 2021 most people answer online** instead of face to face, which can shift answers a little.
+- Labels for about 45 columns on relationships are rewritten in plain words in `scripts/build_library.py`. Some of the survey's own are
+  easy to misread: "Sex with person other than spouse" is an opinion question.

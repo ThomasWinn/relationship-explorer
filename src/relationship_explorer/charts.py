@@ -81,6 +81,8 @@ class Chart(BaseModel):
     findings: list[Finding]
     note: str = ""
     plain: bool = False  # drawn by code because the design failed
+    source: str = ""  # for a chart from a dataset, which has no findings
+    url: str = ""
 
 
 def write(value: float, unit: str) -> str:

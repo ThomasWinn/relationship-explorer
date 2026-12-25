@@ -101,7 +101,7 @@ _SEXUAL = re.compile(
     r"hook(?:ing|ed)?[ -]?ups?|one[ -]night stands?|body counts?|blow ?jobs?|condoms?)\b", re.IGNORECASE)
 _UNDER_18 = r"(?:1[0-7]|[1-9]|(?:thir|four|fif|six|seven)teen|twelve|eleven|ten|nine|eight|seven|six|five|four|three|two|one)"
 _MINOR = re.compile("|".join([
-    rf"\b{_UNDER_18}[ -]?(?:yrs?|years?)?[ -]?(?:old|y/?o)\b",  # 16 years old, 9-year-old, 12yo
+    rf"\b{_UNDER_18}[ -]?(?:yrs?|years?)?[ -]?(?:olds?|y/?os?)\b",  # 16 years old, 9-year-olds, 12yo
     r"\b(?:1[0-7]|[1-9]) ?[mf]\b|\b[mf] ?(?:1[0-7]|[1-9])\b",  # 17F, m15
     rf"\bage[ds]? (?:of )?{_UNDER_18}\b",
     # "She's 14.", but not "He is 6 inches"

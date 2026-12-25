@@ -87,7 +87,8 @@ def test_over_the_limit_opinions_in_the_first_person_come_first(con):
 
 @pytest.mark.parametrize("text", [
     "I (17F) said so.", "He is 16 years old.", "My [15m] friend", "a 9-year-old", "She's 14.", "when I was twelve",
-    "teenagers", "in high school", "she was underage", "our kids", "a child", "12yo", "f16 here", "at age 13", "a minor"])
+    "teenagers", "in high school", "she was underage", "our kids", "a child", "12yo", "f16 here", "at age 13", "a minor",
+    "How often do 15 year olds date?", "two 16yos"])
 def test_mentions_of_anyone_under_18(text):
     assert mentions_minor(text)
 
