@@ -84,13 +84,15 @@ class Team:  # planner, analyst and checker, each a ChatModel, so a model can be
 def ask_team(question: str, team: Team, con, langfuse=None) -> Reply   # cost covers all three
 ```
 
-- [ ] Write failing tests with scripted models: the plan reaches the analyst; a checker problem goes back once and the
+- [x] Write failing tests with scripted models: the plan reaches the analyst; a checker problem goes back once and the
   corrected answer is returned; a problem that stays is in `reply.problems` with the answer still there; the checker isn't
   called when the code check fails; a planner that fails leaves the analyst to answer without a plan; a planner or checker
   error is never raised; `cost` adds up all three; a question containing `</question>` can't close its own tag.
-- [ ] Implement. The planner and checker each answer through one tool (`plan`, `verdict`), as `answer` does, so Qwen works too.
-- [ ] Give each agent its own Langfuse span, with counts only.
-- [ ] Add `--team` to `scripts/ask_ten.py`, run it on Qwen (free), and read every answer. Fix prompts on these ten only.
+- [x] Implement. The planner and checker each answer through one tool (`plan`, `verdict`), as `answer` does, so Qwen works too.
+- [x] Give each agent its own Langfuse span, with counts only.
+- [x] Add `--team` to `scripts/ask_ten.py`, run it on Qwen (free), and read every answer. Fix prompts on these ten only.
+  Done Dec 25, three rounds on Qwen. The checker caught real misreadings, such as men and women "both" leading with the same
+  topic, and also raised some false alarms. Median 78 s against 41 s for one agent. How the two compare is for Task 3 to say.
 
 ### Task 3: The comparison
 

@@ -96,6 +96,10 @@ def test_a_number_is_fine_inside_an_exact_quote_only(con):
     assert ask("?", Script([call], [("answer", changed)]), con).problems == ["No result holds the number 99%."]
 
 
+def test_splitting_the_bill_is_not_a_number(con):
+    assert ask("?", Script([COUNT], [("answer", answer("Some split it 50/50."))]), con).problems == []
+
+
 def test_a_failed_answer_goes_back_once_and_can_be_fixed(con):
     model = Script([COUNT], [("answer", answer("99% do."))], [("answer", answer())])
     reply = ask("?", model, con)

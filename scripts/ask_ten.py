@@ -7,6 +7,7 @@ Answers are for reading by hand; nothing is saved.
 Usage:
     uv run python scripts/ask_ten.py
     uv run python scripts/ask_ten.py --model claude-sonnet-5-6 --only 1 4
+    uv run python scripts/ask_ten.py --team     # planner, analyst and checker
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from dotenv import load_dotenv
 
 from relationship_explorer.agent import ChatModel, ask, quote
 from relationship_explorer.queries import open_db
+from relationship_explorer.team import Team, ask_team
 
 QUESTIONS = [
     "How often do people call height a dealbreaker?",
@@ -41,6 +43,7 @@ def main() -> None:
     p.add_argument("--model")
     p.add_argument("--only", type=int, nargs="+", metavar="N", help="ask only these questions, by number")
     p.add_argument("--parallel", type=int, default=1, help="questions at once; above 1, the times aren't comparable")
+    p.add_argument("--team", action="store_true", help="three agents instead of one")
     args = p.parse_args()
 
     load_dotenv()
@@ -49,12 +52,12 @@ def main() -> None:
         from langfuse import get_client
 
         langfuse = get_client()
-    model = ChatModel(args.model)
+    answerer, model = (ask_team, Team(args.model)) if args.team else (ask, ChatModel(args.model))
     con = open_db()
 
     def one(n: int):
         began = time.perf_counter()
-        reply = ask(QUESTIONS[n - 1], model, con.cursor(), langfuse)
+        reply = answerer(QUESTIONS[n - 1], model, con.cursor(), langfuse)
         return n, reply, time.perf_counter() - began
 
     numbers = args.only or range(1, len(QUESTIONS) + 1)
@@ -77,7 +80,7 @@ def main() -> None:
     if langfuse:
         langfuse.flush()
     times = sorted(s for _, s in done)
-    print(f"\n{model.name}: {sum(bool(r.answer) and not r.problems for r, _ in done)} of {len(done)} answered with no "
+    print(f"\n{'three agents' if args.team else 'one agent'}: {sum(bool(r.answer) and not r.problems for r, _ in done)} of {len(done)} answered with no "
           f"problems, ${sum(r.cost for r, _ in done) / len(done):.4f} an answer, "
           f"median {times[len(times) // 2]:.1f}s, p95 {times[math.ceil(0.95 * len(times)) - 1]:.1f}s")
 

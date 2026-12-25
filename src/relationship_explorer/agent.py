@@ -197,7 +197,7 @@ def check(answer: Answer, results: dict[str, Result]) -> list[str]:
     # Numbers in words the answer quotes exactly are the writer's own.
     written = re.sub(r'["“]([^"“”]+)["”]', lambda m: "" if any(m[1] in q for q in returned) else m[0],
                      f"{answer.headline}\n{answer.caveat}")
-    for number, percent in _NUMBER.findall(written):
+    for number, percent in _NUMBER.findall(written.replace("50/50", "")):  # a way to split a bill, not a figure
         value = float(number.replace(",", ""))
         decimals = len(number.partition(".")[2])
         # A rounded figure matches; a whole count has to be exact.
@@ -210,31 +210,47 @@ def check(answer: Answer, results: dict[str, Result]) -> list[str]:
 class ChatModel:
     """Claude, or a model in LM Studio, through the Messages API."""
 
-    def __init__(self, name: str | None = None, client: anthropic.Anthropic | None = None):
+    def __init__(self, name: str | None = None, client: anthropic.Anthropic | None = None, prompt: str = PROMPT,
+                 tools: list[dict] = TOOLS):
         self.name = name or os.environ.get("EXPLORER_MODEL") or DEFAULT_MODEL
+        self.prompt, self.tools = prompt, tools
         claude = self.name.startswith("claude-")
         self.client = client or (anthropic.Anthropic() if claude
                                  else anthropic.Anthropic(base_url=LM_STUDIO_URL, api_key="lm-studio"))
         self.options = ({"output_config": {"effort": EFFORT}, "cache_control": {"type": "ephemeral"}} if claude else {})
 
     def __call__(self, messages: list[dict]) -> anthropic.types.Message:
-        return self.client.messages.create(model=self.name, max_tokens=MAX_TOKENS, system=PROMPT, tools=TOOLS,
-                                           messages=messages, **self.options)
+        return self.client.messages.create(model=self.name, max_tokens=MAX_TOKENS, system=self.prompt,
+                                           tools=self.tools, messages=messages, **self.options)
 
 
-def ask(question: str, model: Callable, con: duckdb.DuckDBPyConnection, langfuse=None) -> Reply:
-    """Answer one question. A model that fails leaves a problem in the reply; it never raises."""
+def call_cost(model: Callable, response: anthropic.types.Message) -> float:
+    u = response.usage
+    return cost(model.name, Call(None, "", u.input_tokens, u.output_tokens, u.cache_read_input_tokens or 0,
+                                 u.cache_creation_input_tokens or 0))
+
+
+Review = Callable[[Answer, dict[str, Result]], tuple[list[str], float]]
+
+
+def ask(question: str, model: Callable, con: duckdb.DuckDBPyConnection, langfuse=None, plan: str | None = None,
+        review: Review | None = None) -> Reply:
+    """Answer one question. A model that fails leaves a problem in the reply; it never raises.
+
+    For team.py: `plan` is sent in place of the bare question and holds both. `review` reads an answer
+    that passed check() and returns the problems it found and what that cost.
+    """
     span = (langfuse.start_as_current_observation(name="ask", metadata={"model": model.name}) if langfuse
             else contextlib.nullcontext())
     with span as observation:
-        reply = _loop(question, model, con, langfuse)
+        reply = _loop(plan or question, model, con, langfuse, review)
         if observation:  # counts only: no question, quote or answer text
             observation.update(output={"calls": len(reply.results), "problems": len(reply.problems),
                                        "answered": reply.answer is not None, "cost": round(reply.cost, 6)})
     return reply
 
 
-def _loop(question: str, model: Callable, con: duckdb.DuckDBPyConnection, langfuse) -> Reply:
+def _loop(question: str, model: Callable, con: duckdb.DuckDBPyConnection, langfuse, review: Review | None) -> Reply:
     reply, calls = Reply(), 0
     messages = [{"role": "user", "content": question}]
     for _ in range(MAX_CALLS + 4):  # room for a few errors and reminders after the last call
@@ -246,9 +262,7 @@ def _loop(question: str, model: Callable, con: duckdb.DuckDBPyConnection, langfu
         except anthropic.APIStatusError as err:
             reply.problems.append(f"The model returned an error ({err.status_code}).")
             return reply
-        u = response.usage
-        reply.cost += cost(model.name, Call(None, "", u.input_tokens, u.output_tokens, u.cache_read_input_tokens or 0,
-                                            u.cache_creation_input_tokens or 0))
+        reply.cost += call_cost(model, response)
         messages.append({"role": "assistant", "content": response.content})
         if response.stop_reason == "end_turn":
             messages.append({"role": "user", "content": "Finish by calling the answer function."})
@@ -263,10 +277,14 @@ def _loop(question: str, model: Callable, con: duckdb.DuckDBPyConnection, langfu
                 if block.name == "answer":
                     first = reply.answer is None
                     reply.answer = Answer.model_validate(block.input)
-                    reply.problems = check(reply.answer, reply.results)
+                    reply.problems, fix = check(reply.answer, reply.results), "fix these and call answer again."
+                    if review and not reply.problems:
+                        reply.problems, spent = review(reply.answer, reply.results)
+                        reply.cost += spent
+                        fix = "a checker found these. Fix what it got right and call answer again."
                     if not (first and reply.problems):
                         return reply
-                    raise ValueError("fix these and call answer again. " + " ".join(reply.problems))
+                    raise ValueError(" ".join([fix, *reply.problems]))
                 calls += 1
                 if calls > MAX_CALLS:
                     raise ValueError("no calls are left. Call answer now, from the results you have")
