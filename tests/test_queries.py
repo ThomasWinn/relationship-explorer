@@ -140,3 +140,9 @@ def test_counts_by_who_a_claim_is_about_say_when_reddit_stories_are_in(con):
     con.execute("INSERT INTO preferences VALUES ('reddit:d', 'm', 'v1', 'money', 'claims', NULL, NULL, NULL, 'q', 'u')")
     assert "one ex or partner" in count_preferences(con, Filters(), "about").note
     assert "one ex or partner" not in count_preferences(con, Filters()).note
+
+
+def test_years_across_platforms_come_with_a_warning(con):
+    assert "filter to one platform" in count_preferences(con, Filters(), "year").note
+    assert "filter to one platform" not in count_preferences(con, Filters(platform="youtube"), "year").note
+    assert "filter to one platform" not in count_preferences(con, Filters()).note

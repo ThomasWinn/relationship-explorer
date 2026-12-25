@@ -135,6 +135,9 @@ def count_preferences(con: duckdb.DuckDBPyConnection, filters: Filters, group_by
     note = _undated_note(con, filters, undated, params, dated)
     if filters.about is not None or group_by == "about":
         note = f"{note} {_reddit_claims_note(con, matching, params)}".strip()
+    if dated and con.execute(f"SELECT count(DISTINCT p.platform) {matching}", params).fetchone()[0] > 1:
+        note = (f"{note} The mix of platforms changes from year to year, which can look like a trend. "
+                "To compare years, filter to one platform.").strip()
     return Result(name="count_preferences", args=_args(filters, group_by=group_by), rows=rows, n=n, unit="posts",
                   source=_SAY_SOURCE, note=note)
 

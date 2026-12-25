@@ -127,6 +127,7 @@ Each record says what was chosen, what was rejected, and the number or fact that
 - **Why:** of about 30 preferences in the 50 tuning posts, about 8 fit no topic: 3 on race or ethnicity, 2 on looks. That's over a quarter in `other`, against the 15% that would trigger a review. Adding them before the drafts means no relabeling later.
 - **Frozen (Dec 21):** after the tuning labels, `other` held 6 of 30 rows with no theme in common, so the 17 topics were frozen as they are before the test posts were labeled.
 - **Open (Dec 23):** in the full run, 954 of 3,080 rows (31%) are `other`, past the 15% mark. A sample shows three themes no topic covers: commitment and marriage, opting out of dating, and how people behave while dating (texting, ghosting, keeping options open). New topics would mean relabeling the eval set, so it waits for week 4, when Reddit's rows show whether the same themes lead there too.
+- **Still open (Dec 25):** 40% of the Reddit batch's rows are `other` too (3,090 of 7,638).
 
 ### The extraction eval draws 70% of its posts from keyword-flagged ones (Dec 19, 2026)
 
@@ -157,6 +158,7 @@ Each record says what was chosen, what was rejected, and the number or fact that
 - **What's missing:** a claim records who said it (speaker gender, when stated) but not the group it describes. "Women want a man who earns more" and "Men only care about looks" differ only in their quote text, so counts can't split claims by women and men.
 - **Why it's left out for now:** in the 50 tuning drafts, 12 of 21 rows were claims, about 9 about women, 1 about men and 2 about no group. A split adds little for YouTube and Bluesky. Week 4's agent reads the quotes and can tell the group itself.
 - **When to revisit:** Reddit, in week 4, where claims are likely more mixed. Adding the field then means labeling it on Reddit's own eval set. YouTube and Bluesky rows would lack it unless backfilled.
+- **Closed (Dec 25):** claims now carry a tag for the group they describe. See "Claims are tagged women, men or unclear" below.
 
 ### Labels start from Opus 5.5's drafts, test posts included (Dec 21, 2026)
 
@@ -228,3 +230,21 @@ Each record says what was chosen, what was rejected, and the number or fact that
 - **Rejected:** Opus 5.6, the best F1 and the only model with no wrong rows in the fresh check, at about 45% more and not clearly better; it's the pick if precision matters more than cost. Sonnet 5.5, Haiku 5.5 and both Qwen settings are clearly behind. Haiku would put about a third wrong rows into the corpus. Qwen with thinking is free but misses 4 of every 10 rows and needs 13 to 25 hours on this Mac.
 - **Caveats:** the labels began as Opus 5.5's drafts, so Claude models, and Opus most, have an edge over Qwen. Sonnet 5.6 and Opus 5.6 were released Dec 21 and got the Claude prompt as tuned on Haiku and Sonnet 5.5, with no rounds of their own. The fresh-check judge is a Claude session, blind to which model wrote each row but perhaps partial to Claude's style.
 - **For week 4:** Reddit has 522,396 posts, 46 times as many. At the fresh-set rate, Sonnet 5.6 would cost about $590 there, or about half that through the Batch API, and Haiku about $26. The choice between a cheaper model, batch pricing, and a filter that drops posts unlikely to state a preference belongs to week 4's routing comparison.
+
+### The Reddit batch: 7,500 posts from 2017 on, not graded (Dec 25, 2026)
+
+- **Chose:** 750 posts a year from 2017 to 2026, drawn at random from the Arctic Shift posts, without r/Tinder and r/hingeapp. Sonnet 5.6 at low effort read them with the same prompt as the other posts. The even split keeps one busy year from leading a comparison over time.
+- **Result:** every post was answered, for $24.47 ($3.26 per 1,000 posts). 3,979 posts gave 7,638 rows, and every quote is in its post. 138 rows were rejected on the way in.
+- **Not measured:** Sonnet's precision and recall on Reddit. The 0.92 and 0.79 come from YouTube comments and Bluesky posts, which are shorter. 50 Reddit posts are set aside, so a score can still be made.
+- **Rejected:** all 522,396 Reddit posts, about $1,700 at this rate, and the Webis posts, which stop in 2016 and carry no dates.
+
+### Claims are tagged women, men or unclear (Dec 25, 2026)
+
+- **Chose:** a second, short pass over the claims only, with Sonnet 5.6. It matched 51 of 53 tags corrected by hand (96%). A claim about one person counts under that person's gender, and the page says so when such stories are in a count.
+- **Result:** 4,100 of 4,991 claims are tagged: all 1,793 from YouTube and Bluesky, and 2,307 of 3,198 from Reddit, taken in random order until the budget ran out. The other 891 show as "not tagged". Tagging cost $5.56.
+
+### Counts by year warn when platforms are mixed (Dec 25, 2026)
+
+- **The problem:** asked whether dealbreakers have changed since 2017, the agent reported a rise. Within Reddit the share is roughly flat, 22% to 30%. YouTube and Bluesky posts only enter in later years, so the mix had changed, not the people.
+- **Chose:** a count by year that spans platforms returns a note saying so and suggesting one platform. The agent now reads the note and says a trend is hard to see.
+- **Limit:** the code checks that an answer's numbers are in its results. It can't check that a sentence describes them correctly. One of the ten test answers said men and women both rated looks highest, when women gave intelligence more points. Week 5's checker is meant to catch this kind of mistake.

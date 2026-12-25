@@ -28,9 +28,10 @@ posts with filters you pick, and **Sources** shows the posts behind them. Ask us
 
 ## Extraction score
 
-Each YouTube comment and Bluesky post becomes rows like *height, wants,
-dealbreaker* or *money, claims*, with the quote that shows it. Six model setups
-were scored once on 100 hand-labeled test posts, after prompt tuning on 50 others,
+Each post becomes rows like *height, wants,
+dealbreaker* or *money, claims*, with the quote that shows it. So far that covers
+11,441 YouTube comments and Bluesky posts and 7,500 Reddit posts from 2017 on.
+Six model setups were scored once on 100 hand-labeled YouTube and Bluesky posts, after prompt tuning on 50 others,
 and checked for precision on 200 random posts by a blind judge:
 
 | Model | F1 [95% range] | Precision | Recall | $ per 1k posts |
@@ -43,7 +44,8 @@ and checked for precision on 200 random posts by a blind judge:
 | Qwen 4 35B-A3B, local | 0.54 [0.38, 0.67] | 0.72 | 0.43 | 0 |
 
 Sonnet 5.6 is the cheapest model past both bars (precision 0.85, recall 0.70)
-and within noise of Opus 5.6. Why, and what the numbers can't tell you:
+and within noise of Opus 5.6. It has not been scored on Reddit posts, which are
+longer. Why, and what the numbers can't tell you:
 [DESIGN.md](DESIGN.md). How the labels and scores work:
 [evals/extraction/README.md](evals/extraction/README.md).
 

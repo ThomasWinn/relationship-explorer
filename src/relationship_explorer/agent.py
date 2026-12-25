@@ -193,7 +193,11 @@ def check(answer: Answer, results: dict[str, Result]) -> list[str]:
     if not answer.can_answer and not results:
         problems.append("It says the data can't answer without looking at any.")
     plain, percents = _numbers(results)
-    for number, percent in _NUMBER.findall(f"{answer.headline}\n{answer.caveat}"):
+    returned = [row["quote"] for r in results.values() if r.name == "get_quotes" for row in r.rows]
+    # Numbers in words the answer quotes exactly are the writer's own.
+    written = re.sub(r'["“]([^"“”]+)["”]', lambda m: "" if any(m[1] in q for q in returned) else m[0],
+                     f"{answer.headline}\n{answer.caveat}")
+    for number, percent in _NUMBER.findall(written):
         value = float(number.replace(",", ""))
         decimals = len(number.partition(".")[2])
         # A rounded figure matches; a whole count has to be exact.
