@@ -1,6 +1,6 @@
 # Week 6: research agent, chart skill and a new answer page
 
-Status: waiting for approval, Dec 26, 2026. Follows [the handoff](../../handoff-week-6.md). Where this disagrees with
+Status: approved Dec 26, 2026. Follows [the handoff](../../handoff-week-6.md). Where this disagrees with
 [the build plan](../../build-plan.md) or the handoff, follow this file.
 
 ## Goal
