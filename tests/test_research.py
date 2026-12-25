@@ -5,12 +5,14 @@ import json
 import httpx
 import pytest
 
-from relationship_explorer.extraction import LocalModel, Prompt
+from relationship_explorer.extraction import Call, LocalModel, Prompt
 from relationship_explorer.research import (
     Number,
     Passage,
+    Picks,
     Reading,
     check_reading,
+    find_studies,
     numbers_in,
     render_source,
 )
@@ -112,3 +114,116 @@ def test_a_local_model_is_held_to_the_format_it_was_given(monkeypatch):
     call = LocalModel("qwen", prompt=Prompt("p", "Read."), output_format=Reading)("text")
     assert call.result == Reading(publisher="news or blog", passages=[])
     assert "passages" in json.dumps(sent["response_format"])
+
+
+# find_studies, with a scripted internet and scripted models
+
+
+class FakeSources:
+    def __init__(self, papers=(), web=(), linked=None, failed=()):
+        self._papers, self._web, self.linked, self.failed, self.opened = papers, web, linked, list(failed), []
+        self.searched_web = False
+
+    def papers(self, query):
+        return list(self._papers)
+
+    def web(self, query):
+        self.searched_web = True
+        return list(self._web)
+
+    def paper(self, paper_id):
+        return self.linked
+
+    def open(self, source):
+        self.opened.append(source.title)
+        return None if source.title == "Blocked" else source
+
+
+class Scripted:
+    """A model that answers with whatever `reply` makes of the text it's sent."""
+
+    model = "claude-haiku-5-5"
+
+    def __init__(self, reply):
+        self.reply = reply
+
+    def __call__(self, user):
+        result = self.reply(user)
+        if isinstance(result, Exception):
+            raise result
+        return Call(result=result, stop_reason="end_turn", input_tokens=1_000_000)
+
+
+def says(title, *percents, level=1, **changes):
+    """A source whose every sentence gives one percent."""
+    return source(" ".join(f"Of women {p}% did." for p in percents), level=level,
+                  kind={1: "peer-reviewed paper", 4: "news or blog"}[level], **changes).model_copy(
+                      update={"title": title, "url": f"https://example.com/{title}"})
+
+
+def read_all(user):
+    text = user[user.index("<source>"):]
+    if "Broken" in text:
+        return httpx.ConnectError("down")
+    return Reading(publisher="news or blog", passages=[
+        Passage(quote=f"Of women {v:g}% did.", numbers=[number(v)], n=None)
+        for v in numbers_in(text.partition("\n\n")[2])])
+
+
+def pick_all(user):
+    return Picks(ids=list(range(1, 10)))
+
+
+def find(sources, pick=pick_all, read=read_all):
+    return find_studies("q", sources, Scripted(pick), Scripted(read))
+
+
+def test_three_numbers_from_papers_are_enough():
+    s = FakeSources([says("A", 10, 20), says("B", 30)], [says("C", 40, level=4)])
+    result, cost = find(s)
+    assert [r["value"] for r in result.rows] == [10, 20, 30] and result.n == 3 and not s.searched_web
+    assert cost == pytest.approx(0.3)  # one pick and two reads, a million tokens each
+
+
+def test_too_few_numbers_from_papers_brings_in_the_web():
+    s = FakeSources([says("A", 10, 20)], [says("C", 40, level=4), says("D", 50)])
+    assert [(r["title"], r["level"]) for r in find(s)[0].rows] == [("A", 1), ("A", 1), ("D", 1), ("C", 4)]
+
+
+def test_a_page_already_read_is_not_read_again():
+    s = FakeSources([says("A", 10)], [says("A", 10), says("C", 40, level=4)])
+    assert len(find(s)[0].rows) == 2 and s.opened.count("A") == 1
+
+
+def test_only_real_picks_are_opened_and_four_at_most():
+    s = FakeSources([says(t, 10 + i) for i, t in enumerate("ABCDEF")])
+    find(s, pick=lambda user: Picks(ids=[99, 6, 6, 0, 1, 2, 3, 4, 5]))
+    assert sorted(s.opened) == ["A", "B", "C", "F"]
+
+
+def test_a_failed_pick_opens_the_best_matches():
+    s = FakeSources([says(t, 10 + i) for i, t in enumerate("ABCDEF")])
+    assert len(find(s, pick=lambda user: None)[0].rows) == 4 and sorted(s.opened) == list("ABCD")
+
+
+def test_a_source_that_fails_does_not_stop_the_others():
+    s = FakeSources([says("Broken", 10), says("Blocked", 20), says("A", 30, 40, 50)])
+    assert [r["value"] for r in find(s)[0].rows] == [30, 40, 50]
+
+
+def test_a_news_story_is_replaced_by_the_study_it_links():
+    story = says("Story", 40, level=4, study="doi:10.1/x")
+    assert [r["title"] for r in find(FakeSources([], [story], linked=says("Study", 41)))[0].rows] == ["Study"]
+    assert [r["title"] for r in find(FakeSources([], [story], linked=says("Study")))[0].rows] == ["Story"]
+    assert [r["title"] for r in find(FakeSources([], [story]))[0].rows] == ["Story"]
+
+
+def test_nothing_found_anywhere_says_what_was_down():
+    result, cost = find(FakeSources(failed=["OpenAlex", "Brave Search"]))
+    assert result.rows == [] and cost == 0
+    assert "OpenAlex" in result.note and "Brave Search" in result.note
+
+
+def test_a_model_that_is_down_is_named():
+    result, _ = find(FakeSources([says("A", 10)]), pick=lambda u: httpx.ConnectError("x"), read=lambda u: httpx.ConnectError("x"))
+    assert result.rows == [] and "reading model" in result.note
