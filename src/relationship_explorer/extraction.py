@@ -283,8 +283,9 @@ class LocalModel:
     """A model served by LM Studio on this machine, through its OpenAI-style endpoint."""
 
     def __init__(self, model: str, langfuse=None, base_url: str = LOCAL_URL, prompt: Prompt | None = None,
-                 thinking: bool = False):
+                 thinking: bool = False, output_format: type[BaseModel] = BatchResult):
         self.model, self.langfuse, self.base_url, self.thinking = model, langfuse, base_url, thinking
+        self.output_format = output_format  # without thinking; with it, always one post's rows
         self.prompt = prompt or PROMPTS["qwen-thinking" if thinking else "qwen"]
 
     def __call__(self, user: str) -> Call:
@@ -297,7 +298,7 @@ class LocalModel:
             body.update(THINKING_SAMPLING)
         else:
             body["response_format"] = {"type": "json_schema", "json_schema": {
-                "name": "batch_result", "strict": True, "schema": BatchResult.model_json_schema(),
+                "name": "result", "strict": True, "schema": self.output_format.model_json_schema(),
             }}
         trace = (self.langfuse.start_as_current_observation(name="lmstudio.chat.completions", as_type="generation",
                                                             model=self.model)
@@ -320,7 +321,8 @@ class LocalModel:
             elif self.thinking:
                 result = _one_post_answer(message.get("content") or "")
             else:  # LM Studio can file a thinking model's whole JSON-constrained answer as reasoning
-                result = BatchResult.model_validate_json(message.get("content") or message.get("reasoning_content") or "")
+                result = self.output_format.model_validate_json(
+                    message.get("content") or message.get("reasoning_content") or "")
         except ValueError:  # bad JSON, or JSON that isn't the schema
             result, stop = None, "unparseable"
         return Call(result=result, stop_reason=stop, input_tokens=usage.get("prompt_tokens", 0),
