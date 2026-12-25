@@ -21,7 +21,7 @@ from relationship_explorer.queries import Filters, count_preferences, get_quotes
 from relationship_explorer.storage import read_jsonl
 
 TALL = Claim("youtube:a", "height", "Women only date tall guys.", "Women only date tall guys. Sad!", "Street interview")
-EX = Claim("bluesky:b", "kids", "My ex never wanted kids.", "My ex never wanted kids.", None)
+EX = Claim("bluesky:b", "kids", "He never wanted kids.", "He never wanted kids.", None)
 
 
 def answer(*tags):
@@ -52,8 +52,8 @@ def test_a_post_cant_close_its_tag_or_open_another():
 
 
 def test_tags_are_saved_without_text_and_not_asked_for_twice(tmp_path):
-    summary = tag([TALL, EX], fake(answer(("c1", "women"), ("c2", "one_person"))), tmp_path, "m", "a1-x")
-    assert saved(tmp_path) == {TALL.key: "women", EX.key: "one_person"} and summary["tagged"] == 2
+    summary = tag([TALL, EX], fake(answer(("c1", "women"), ("c2", "men"))), tmp_path, "m", "a1-x")
+    assert saved(tmp_path) == {TALL.key: "women", EX.key: "men"} and summary["tagged"] == 2
     assert "tall" not in "".join(p.read_text() for p in tmp_path.iterdir())
     assert tag([TALL, EX], None, tmp_path, "m", "a1-x")["tagged"] == 0  # no model call left to make
 
@@ -79,13 +79,13 @@ def test_a_tag_outside_the_list_is_refused():
 def test_a_corrected_label_replaces_the_old_one(tmp_path):
     path = tmp_path / "labels.jsonl"
     save_about_label(TALL.key, "men", path)
-    save_about_label(EX.key, "one_person", path)
+    save_about_label(EX.key, "men", path)
     save_about_label(TALL.key, "women", path)
-    assert {r["claim_key"]: r["about"] for r in read_jsonl(path)} == {TALL.key: "women", EX.key: "one_person"}
+    assert {r["claim_key"]: r["about"] for r in read_jsonl(path)} == {TALL.key: "women", EX.key: "men"}
 
 
 def test_score_counts_an_untagged_claim_as_wrong():
-    labels = {"a": "women", "b": "men", "c": "people"}
+    labels = {"a": "women", "b": "men", "c": "unclear"}
     assert score_about(labels, {"a": "women", "b": "women"}) == {"right": 1, "claims": 3, "wrong": ["b", "c"]}
 
 
@@ -98,7 +98,7 @@ def con(tmp_path):
         path.parent.mkdir(parents=True, exist_ok=True)
         rows = [{"claim_key": claim_key("youtube:a", "height", TALL.quote), "about": about}]
         if about == "women":
-            rows.append({"claim_key": claim_key("youtube:b", "height", "He's into short girls."), "about": "one_person"})
+            rows.append({"claim_key": claim_key("youtube:b", "height", "He's into short girls."), "about": "men"})
         path.write_text("".join(json.dumps({**r, "model": "m", "prompt_version": "a1-x", "tagged_at": tagged_at}) + "\n"
                                 for r in rows))
     con = duckdb.connect(":memory:")
@@ -114,16 +114,16 @@ def con(tmp_path):
 
 
 def test_building_loads_the_newest_tag_from_full_runs_only(con):
-    assert sorted(r[0] for r in con.execute("SELECT about FROM claim_about").fetchall()) == ["one_person", "women"]
+    assert sorted(r[0] for r in con.execute("SELECT about FROM claim_about").fetchall()) == ["men", "women"]
 
 
 def test_filtering_on_about_counts_only_tagged_claims(con):
     assert count_preferences(con, Filters(topic="height")).n == 4
     assert count_preferences(con, Filters(about="women")).n == 1
-    assert [r["quote"] for r in get_quotes(con, Filters(about="one_person")).rows] == ["He's into short girls."]
+    assert [r["quote"] for r in get_quotes(con, Filters(about="men")).rows] == ["He's into short girls."]
 
 
 def test_grouping_by_about_says_how_many_claims_have_no_tag(con):
     result = count_preferences(con, Filters(), group_by="about")
-    assert {r["label"]: r["posts"] for r in result.rows} == {"women": 1, "one_person": 1, "not tagged": 1}
+    assert {r["label"]: r["posts"] for r in result.rows} == {"women": 1, "men": 1, "not tagged": 1}
     assert result.n == 3  # the want isn't a claim about anyone

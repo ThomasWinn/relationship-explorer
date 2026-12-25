@@ -37,10 +37,13 @@ These rows have not been scored against labels, so their accuracy on Reddit is u
 
 ### `about`: a second step, not a schema change
 
-Reddit posts are personal stories, so many claims read "he didn't want a relationship". Counted beside
-"women only date tall guys", they would pass off one person's ex as a pattern. Each claim needs to say
-who it's about: `women`, `men`, `people` or `one_person`.
+Counts can't split claims by who they describe: "women want a man who earns more" and "men only care about
+looks" differ only in their quotes. Each claim needs to say who it's about: `women`, `men` or `unclear`
+(both, or a gender nobody can tell). One particular person counts by their gender.
 
+- **Dropped on Dec 25: separate tags for `people` and `one_person`.** In the 53 eval claims, all 7 drafted as one
+  person had a clear gender. The cost: a story about one ex counts beside "women only date tall guys". That was 7 of 53
+  claims on YouTube and Bluesky but about half in the Reddit pilot, so a page showing Reddit claims has to say so.
 - **Chosen: a separate step after extraction.** It reads each saved claim's quote, with its post and
   video title for context, and adds the tag, stored apart from the extraction files. The extraction prompt, labels and scores stay exactly as they are, no
   post is extracted again, and it works on rows from Sonnet or Qwen.

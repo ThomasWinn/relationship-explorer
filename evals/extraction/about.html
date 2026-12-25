@@ -29,7 +29,7 @@
   <div class="note">
     <p><b id="progress"></b></p>
     <p>Tag whoever does the wanting or choosing, not whoever is wanted. <a href="/guide" target="_blank">Full guide</a></p>
-    <p>Click a tag, or: <kbd>Enter</kbd> keep the dashed draft · <kbd>w</kbd> <kbd>m</kbd> <kbd>p</kbd> <kbd>1</kbd> <kbd>u</kbd> pick ·
+    <p>Click a tag, or: <kbd>Enter</kbd> keep the dashed draft · <kbd>w</kbd> <kbd>m</kbd> <kbd>u</kbd> pick ·
       <kbd>↑</kbd> <kbd>↓</kbd> move · <kbd>n</kbd> next unlabeled. Each answer saves at once.</p>
     <div id="error" role="alert"></div>
   </div>
@@ -37,7 +37,7 @@
 <main id="cards"></main>
 <script>
 const $ = id => document.getElementById(id);
-const TAGS = [["w", "women", "Women"], ["m", "men", "Men"], ["p", "people", "People"], ["1", "one_person", "One person"], ["u", "unclear", "Unclear"]];
+const TAGS = [["w", "women", "Women"], ["m", "men", "Men"], ["u", "unclear", "Unclear"]];
 const NAMES = Object.fromEntries(TAGS.map(([, tag, name]) => [tag, name]));
 const KEYS = Object.fromEntries(TAGS.map(([key, tag]) => [key, tag]));
 let claims = [], labels = {}, active = 0;

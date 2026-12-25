@@ -1,4 +1,4 @@
-"""Tag who each claim is about: women, men, people in general, one particular person, or unclear.
+"""Tag who each claim is about: women, men, or unclear.
 
 A step after extraction, so the extraction prompt, labels and scores stay as they are. The
 rules are in evals/extraction/README.md, so models follow what the person labeling follows.
@@ -31,7 +31,7 @@ ABOUT_LABELS_PATH = EVAL_DIR / "about_labels.jsonl"
 _readme = (EVAL_DIR / "README.md").read_text()
 GUIDE = _readme[_readme.index("## Who a claim is about"):_readme.index("### How these labels are saved")].strip()
 
-PROMPT = Prompt("a1", f"""You tag claims from social media posts for a research project on what people say others want \
+PROMPT = Prompt("a2", f"""You tag claims from social media posts for a research project on what people say others want \
 or do in dating. For every claim, say who it is about, following the guide below exactly.
 
 Each claim arrives inside a <claim> tag: the quote that makes the claim, the topic it was filed under, the whole post \

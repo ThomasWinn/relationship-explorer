@@ -285,16 +285,14 @@ unsure against this guide. Recall can't be checked this way.
 ## Who a claim is about
 
 Every claim gets one tag, after extraction, for whose wants or behavior it
-describes. "Women only date tall guys" and "my ex left me for a taller guy" are
-both claims on height, but only the first is about women.
+describes. "Women only date tall guys" and "guys don't like tall girls" are both
+claims on height, but only the first is about women.
 
 | Tag | Use it when the claim describes | Example |
 |---|---|---|
-| `women` | women, or some kind of women | "Women only swipe on tall guys" |
-| `men` | men, or some kind of men | "Most guys don't care what you earn" |
-| `people` | everyone, women and men alike, or a group not set apart by gender | "Nobody wants to date someone broke" |
-| `one_person` | one particular person: an ex, a friend, someone in the video | "She said she'd never date a broke guy" |
-| `unclear` | someone the quote, post and video title don't settle | "They stay for the lifestyle" |
+| `women` | women, some kind of women, or one woman | "Women only swipe on tall guys" |
+| `men` | men, some kind of men, or one man | "Most guys don't care what you earn" |
+| `unclear` | both equally, or someone whose gender the quote, post and video title don't settle | "Nobody wants to date someone broke" |
 
 - **Tag whoever does the wanting or choosing, not whoever is wanted.** "Women
   only date tall guys" is women. "Short men get rejected by women" is women too.
@@ -302,11 +300,11 @@ both claims on height, but only the first is about women.
   days", "a woman who likes you" and "women in their 30s" are all women. So is
   the speaker's experience with several of them: "I'm bald and women still ask
   me out".
-- **One person is someone in particular.** "She" for the woman in the video is one
-  person; "she" for any woman is women.
-- **Both sides wanting something is people.** When a claim says one thing about
-  women and another about men, tag the half its topic comes from, or people if it
-  comes from both.
+- **One person counts by their gender.** An ex-girlfriend, a female friend or the
+  woman in the video is women; a boyfriend is men.
+- **Both sides wanting something is unclear.** When a claim says one thing about
+  women and another about men, tag the half its topic comes from, or unclear if
+  it comes from both.
 - **Use the post and the video title to tell who "they" are,** but don't guess. If
   two readings are equally likely, it's unclear.
 

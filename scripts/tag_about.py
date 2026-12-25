@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tag who each claim is about: women, men, people, one person, or unclear.
+"""Tag who each claim is about: women, men, or unclear.
 
 --set labels tags the claims in the extraction eval's hand labels, and scores them against
 evals/extraction/about_labels.jsonl once those exist (see label_about_server.py). --set all tags
