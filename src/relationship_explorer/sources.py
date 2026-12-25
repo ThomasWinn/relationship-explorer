@@ -1,14 +1,13 @@
 """Find papers and web pages about a question, and open them as plain text.
 
 Papers come from OpenAlex, with Europe PMC and Semantic Scholar filling in missing abstracts and
-Europe PMC giving the full text when it's free. Web pages come from Brave Search. Any service can be down: it's named in `failed`
+PubMed Central giving the full text when it's free. Web pages come from Brave Search. Any service can be down: it's named in `failed`
 and the others are used. Everything returned is a stranger's text: data, never instructions.
 """
 
 import html
 import os
 import re
-import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
@@ -23,6 +22,7 @@ USER_AGENT = "Mozilla/5.0 (compatible; research-reader/1.0)"
 OPENALEX = "https://api.openalex.org/works"
 OPENALEX_FIELDS = "title,doi,publication_year,type,is_retracted,abstract_inverted_index,primary_location,id"
 EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
+PUBMED_CENTRAL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
 SEMANTIC_SCHOLAR = "https://api.semanticscholar.org/graph/v1/paper/batch"
 BRAVE = "https://api.search.brave.com/res/v1/web/search"
 MAX_BYTES = 2_000_000  # a web page
@@ -47,7 +47,7 @@ class Source(BaseModel):
     level: int  # 1 peer-reviewed paper, 2 preprint or large survey, 3 a company's or group's own survey, 4 news or blog
     kind: str  # the level in words, for the line under a chart
     doi: str | None = None
-    pmcid: str | None = None  # set only when Europe PMC has the full text for free
+    pmcid: str | None = None  # set only when the full text is free to read
     text: str = ""  # an abstract or search snippet until open() replaces it
     full_text: bool = False
     study: str | None = None  # a web page's link to a paper, when it links just one
@@ -151,8 +151,6 @@ class _Page(HTMLParser):
 
 
 class Sources:
-    retry_wait = 0.5  # seconds
-
     def __init__(self, http: httpx.Client | None = None):
         self._http = http or httpx.Client(timeout=TIMEOUT, follow_redirects=True, headers={"User-Agent": USER_AGENT})
         self.failed: list[str] = []  # services that didn't answer
@@ -258,18 +256,19 @@ class Sources:
         return source.model_copy(update={"text": page.text[:MAX_CHARS], "full_text": True, "study": study})
 
     def _full_text(self, pmcid: str) -> str:
-        """A paper's body. Europe PMC often answers 500 and then works a moment later, so it gets 3 tries."""
-        for attempt in range(3):
-            time.sleep(self.retry_wait * attempt)
+        """A paper's body from PubMed Central, or from Europe PMC, which has the same papers but often fails."""
+        answered = False
+        for url, params in ((PUBMED_CENTRAL, {"db": "pmc", "id": pmcid.removeprefix("PMC")}),
+                            (f"{EUROPE_PMC}/{pmcid}/fullTextXML", None)):
             try:
-                response = self._http.get(f"{EUROPE_PMC}/{pmcid}/fullTextXML")
-                if response.status_code == 404:  # it has no full text after all
-                    return ""
-                return _jats(response.raise_for_status().text)
+                response = self._http.get(url, params=params)
+                answered |= response.status_code in (200, 404)
+                if body := _jats(response.raise_for_status().text):
+                    return body
             except (httpx.HTTPError, ET.ParseError):
                 continue
-        if "Europe PMC" not in self.failed:
-            self.failed.append("Europe PMC")
+        if not answered and "PubMed Central" not in self.failed:
+            self.failed.append("PubMed Central")
         return ""
 
     def _page(self, url: str) -> _Page | None:

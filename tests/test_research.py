@@ -104,7 +104,8 @@ def test_the_unit_has_to_belong_to_the_number(text, value, unit, kept):
     ("Women chose larger sizes (M = 6.4 inches, N = 60).", 6.4, "inches", None),
     ("It fell by 1.13 on average.", 1.13, "days", "unit not in quote"),
     ("They dated for 14 months.", 14, "months", None), ("The average age was 21.", 21, "years", None),
-    ("They were 21-year-old men.", 21, "years", None)])
+    ("They were 21-year-old men.", 21, "years", None),
+    ("The agency called 21 of them.", 21, "years", "unit not in quote")])
 def test_statistics_are_not_findings_and_times_need_their_unit(text, value, unit, why):
     findings, dropped = check(text, number(value, unit), of=source(text))
     assert bool(findings) == (why is None) and dict(dropped) == ({why: 1} if why else {})
@@ -264,6 +265,13 @@ def test_a_news_story_is_replaced_by_the_study_it_links():
     assert [r["title"] for r in find(FakeSources([], [story], linked=says("Study", 41)))[0].rows] == ["Study"]
     assert [r["title"] for r in find(FakeSources([], [story], linked=says("Study")))[0].rows] == ["Story"]
     assert [r["title"] for r in find(FakeSources([], [story]))[0].rows] == ["Story"]
+
+
+def test_the_note_counts_what_failed_a_check_but_not_repeats():
+    def read(user):
+        return Reading(publisher="news or blog", passages=[
+            Passage(quote="Of women 10% did.", numbers=[number(10), number(10), number(99)], n=None)])
+    assert find(FakeSources([says("A", 10)]), read=read)[0].note.startswith("1 number didn't pass the checks.")
 
 
 def test_nothing_found_anywhere_says_what_was_down():

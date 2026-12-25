@@ -136,18 +136,17 @@ def test_open_falls_back_to_the_abstract():
     assert not opened.full_text and opened.text == "Women preferred six."
 
 
-def test_full_text_is_tried_again_when_europe_pmc_stumbles():
-    replies = [httpx.Response(500), httpx.Response(200, text=PMC_XML)]
-    web = Web(keyword=[work("A")], epmc=FREE)
+NCBI = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=1"
 
-    def reply(request):
-        return replies.pop(0) if str(request.url) == FULL_TEXT else web(request)
 
-    s = Sources(httpx.Client(transport=httpx.MockTransport(reply)))
-    s.retry_wait = 0
-    assert s.open(s.papers("q")[0]).full_text and s.failed == []
-    replies[:] = [httpx.Response(500)] * 3
-    assert not s.open(s.papers("q")[0]).full_text and s.failed == ["Europe PMC"] and not replies
+@pytest.mark.parametrize("ncbi, europe, full, failed", [
+    (httpx.Response(200, text=PMC_XML), httpx.Response(500), True, []),
+    (httpx.Response(429), httpx.Response(200, text=PMC_XML), True, []),
+    (httpx.Response(200, text="<article/>"), httpx.Response(404), False, []),  # neither has it
+    (httpx.Response(500), httpx.Response(500), False, ["PubMed Central"])])
+def test_full_text_has_a_backup(ncbi, europe, full, failed):
+    s = sources(Web(keyword=[work("A")], epmc=FREE, pages={NCBI: ncbi, FULL_TEXT: europe}))
+    assert s.open(s.papers("q")[0]).full_text == full and s.failed == failed
 
 
 def result(url, title="A page", text="A snippet."):
