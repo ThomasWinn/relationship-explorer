@@ -68,7 +68,8 @@ Numbers from different studies can share a chart when they measure the same thin
 2. Code searches the full text of the posts, takes the matching sentence and its neighbors, drops repeats, and keeps up to 200.
 3. A model puts each one in a view or in "doesn't answer", copies the exact words that show it, and says whether the person
    gives their own view or repeats someone else's. Most should land in "doesn't answer".
-4. Code drops any whose words aren't in the post, then counts posts. The model never counts.
+4. A second pass checks each post that was put in a view, by itself. (Added Dec 26, after the first try mislabeled many.)
+5. Code drops any whose words aren't in the post, then counts posts. The model never counts.
 
 For sexual questions, posts that mention anyone under 18 are dropped before a model sees them, and questions about minors are refused.
 
@@ -169,6 +170,9 @@ The 5 test questions: what size women prefer; whether men care about a partner's
 couples with a prenup divorce more; and one that can't be answered.
 
 ## Not in this week
+
+A stronger checker for whole answers: the user asked for one on Dec 26, for later. It should reread each number against its
+source and catch shares of the wrong group and numbers that are off the question, which code can't see.
 
 The 40-claim citation eval, the planner and checker in `team.py`, search by meaning (week 8), PDFs, live searches of Reddit or
 YouTube, and archived copies of web pages.
