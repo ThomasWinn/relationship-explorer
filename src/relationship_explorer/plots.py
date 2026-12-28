@@ -22,7 +22,7 @@ from relationship_explorer.charts import Chart, _finish
 from relationship_explorer.extraction import Call, Prompt, cost
 from relationship_explorer.library import MIN_PEOPLE, Card, Column, Library
 from relationship_explorer.research import numbers_in, reader
-from relationship_explorer.views import about_minors, is_sexual
+from relationship_explorer.rules import about_minors, is_sexual
 
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#8a8a8a"]
 MAX_PLOTS, MAX_GROUPS, MAX_LINES, MAX_DOTS = 5, 6, 8, 1200
@@ -922,7 +922,7 @@ def data_charts(question: str, library: Library, only: list[str] | None = None, 
         rows = "" if _published(card) else f" {made.people:,} people{', weighted' if card.weight else ''}."
         found_by = "" if card.checked else " Found automatically, not checked by a person yet."
         charts.append(Chart(title=named_it if fits else plot.shows, subtitle=plot.shows if fits else "", spec=made.spec, findings=[],
-                            note=made.note, source=f"{card.publisher}: {card.title}, {card.years}.{rows}{found_by}", url=card.url))
+                            note=made.note, source=f"{card.publisher}: {card.title}, {card.years}.{rows}{found_by}", url=card.url, facts=made.found))
     answered = reply.columns == "answer it"
     if answered:
         measured = "\n".join(json.dumps({"chart": n, "measures": _measures(p, c), "who": f"{c.who}, {c.years}"}, ensure_ascii=False)

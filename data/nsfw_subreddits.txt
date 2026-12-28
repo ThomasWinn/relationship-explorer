@@ -1,0 +1,8 @@
+# Places where adults talk about sex in words, for scripts/fetch_arctic_shift.py --nsfw and
+# scripts/fetch_webis_tldr.py. No picture subreddits. Posts that mention anyone under 18 are never saved.
+
+sex
+DeadBedrooms
+sexover30
+BigDickProblems
+BDSMcommunity

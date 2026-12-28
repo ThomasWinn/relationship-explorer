@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime
 
 import httpx
 
+from relationship_explorer.rules import mentions_minor
 from relationship_explorer.schema import Platform, Post
 
 API = "https://arctic-shift.photon-reddit.com/api"
@@ -23,11 +24,11 @@ class ArcticShift:
     def __init__(self, http: httpx.Client | None = None):
         self._http = http or httpx.Client(timeout=60)
 
-    def posts(self, subreddit: str, after: date, before: date, tries: int = 5) -> list[dict]:
-        """Up to 100 posts from [after, before), oldest first. Retries the archive's
+    def posts(self, subreddit: str, after: date, before: date, tries: int = 5, nsfw: bool = False) -> list[dict]:
+        """Up to 100 posts from [after, before), oldest first, or only those marked NSFW. Retries the archive's
         "slow down" (422), rate limits (429) and server errors, waiting longer each time."""
         params = {"subreddit": subreddit, "after": after.isoformat(), "before": before.isoformat(),
-                  "sort": "asc", "limit": 100, "fields": FIELDS}
+                  "sort": "asc", "limit": 100, "fields": FIELDS, **({"over_18": "true"} if nsfw else {})}
         for attempt in range(tries):
             resp = self._http.get(f"{API}/posts/search", params=params)
             if resp.status_code not in (422, 429) and resp.status_code < 500:
@@ -51,12 +52,15 @@ def half_months(start: date, end: date) -> list[tuple[date, date]]:
     return windows
 
 
-def is_kept(post: dict) -> bool:
-    """False for posts removed or deleted (their text is gone), NSFW posts, and moderator posts."""
+def is_kept(post: dict, nsfw: bool = False) -> bool:
+    """False for posts removed or deleted (their text is gone) and moderator posts. NSFW posts are kept only when
+    asked for, and never one that mentions anyone under 18."""
+    if nsfw and mentions_minor(f"{post.get('title', '')}\n{post.get('selftext', '')}"):
+        return False
     return not (
         post.get("selftext", "").strip() in GONE
         or post.get("title", "").strip() in GONE
-        or post.get("over_18")
+        or (post.get("over_18") and not nsfw)
         or post.get("distinguished")
     )
 

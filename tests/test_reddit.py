@@ -50,6 +50,25 @@ def test_is_kept_keeps_normal_and_title_only_posts():
     assert is_kept({**POST, "selftext": ""})
 
 
+def test_nsfw_posts_are_kept_only_when_asked_for_and_never_with_a_minor():
+    post = {**POST, "over_18": True, "title": "How often do you two do it?", "selftext": "We're both 34."}
+    assert not is_kept(post) and is_kept(post, nsfw=True)
+    assert not is_kept({**post, "selftext": "I was 16 years old."}, nsfw=True) and not is_kept({**post, "selftext": "[removed]"}, nsfw=True)
+
+
+def test_only_nsfw_posts_are_asked_for():
+    asked = []
+
+    def handler(request):
+        asked.append(request.url.params.get("over_18"))
+        return httpx.Response(200, json={"data": []})
+
+    arctic = ArcticShift(http=httpx.Client(transport=httpx.MockTransport(handler)))
+    arctic.posts("dating", date(2025, 6, 1), date(2025, 6, 15), nsfw=True)
+    arctic.posts("dating", date(2025, 6, 1), date(2025, 6, 15))
+    assert asked == ["true", None]
+
+
 def test_half_months():
     assert half_months(date(2025, 12, 1), date(2026, 2, 1)) == [
         (date(2025, 12, 1), date(2025, 12, 15)), (date(2025, 12, 15), date(2026, 1, 1)),

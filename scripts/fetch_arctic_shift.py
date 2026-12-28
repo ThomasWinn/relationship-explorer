@@ -6,6 +6,9 @@ posts after the 1st and after the 15th of every month, per subreddit. Dropped
 before saving: removed and deleted posts (their text is gone), NSFW posts and
 moderator posts. Author fields are never requested.
 
+With --nsfw it fetches only posts marked NSFW, into <subreddit>-nsfw/, and also reads
+data/nsfw_subreddits.txt. A post that mentions anyone under 18 is never saved.
+
 Writes data/raw/reddit/<subreddit>/<YYYY-MM>.jsonl, one file per month. A
 month whose file exists is skipped, so a rerun picks up where it stopped; a
 month that keeps failing is left unwritten and retried next run.
@@ -41,29 +44,31 @@ def main() -> None:
     p.add_argument("--start", type=date.fromisoformat, default=date(2017, 1, 1))
     p.add_argument("--subreddit", action="append", help="only these (default: data/arctic_subreddits.txt)")
     p.add_argument("--pause", type=float, default=1.0, help="seconds between requests")
+    p.add_argument("--nsfw", action="store_true", help="only posts marked NSFW")
     args = p.parse_args()
 
     end = date.today().replace(day=1)  # whole months only
     arctic = ArcticShift()
     total_kept = total_seen = 0
-    for sub in args.subreddit or read_list(DATA_DIR / "arctic_subreddits.txt"):
+    lists = ["arctic_subreddits.txt", *(["nsfw_subreddits.txt"] if args.nsfw else [])]
+    for sub in args.subreddit or [name for file in lists for name in read_list(DATA_DIR / file)]:
         months: dict[str, list] = defaultdict(list)
         for after, before in half_months(args.start, end):
             months[after.strftime("%Y-%m")].append((after, before))
         sub_kept = 0
         for month, windows in months.items():
-            out = OUT_DIR / sub / f"{month}.jsonl"
+            out = OUT_DIR / (f"{sub}-nsfw" if args.nsfw else sub) / f"{month}.jsonl"
             if out.exists():
                 continue
             try:
                 found = []
                 for after, before in windows:
-                    found += arctic.posts(sub, after, before)
+                    found += arctic.posts(sub, after, before, nsfw=args.nsfw)
                     time.sleep(args.pause)
             except (httpx.HTTPError, ValueError, KeyError) as err:  # incl. a malformed answer
                 print(f"r/{sub} {month}: failed, will retry next run ({err})")
                 continue
-            kept = [post for post in found if is_kept(post)]
+            kept = [post for post in found if is_kept(post, args.nsfw)]
             write_jsonl(out, ({"fetched_at": now_utc(), "data": post} for post in kept))
             sub_kept += len(kept)
             total_kept += len(kept)

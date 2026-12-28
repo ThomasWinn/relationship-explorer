@@ -83,6 +83,7 @@ class Chart(BaseModel):
     plain: bool = False  # drawn by code because the design failed
     source: str = ""  # for a chart from a dataset, which has no findings
     url: str = ""
+    facts: str = ""  # what its numbers say, for a chart from a dataset
 
 
 def write(value: float, unit: str) -> str:

@@ -1,23 +1,26 @@
-"""The Streamlit page: ask the agent a question, or count and read the posts yourself.
+"""The Streamlit page: ask a question and get charts, or count and read the posts yourself.
 
 Run it with: uv run streamlit run app.py
 """
 
+import contextlib
 import os
 import re
+from html import escape
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
-from relationship_explorer import agent, queries
+from relationship_explorer import answer, queries
+from relationship_explorer.charts import Chart, source_line
 from relationship_explorer.queries import THIN, Filters, Result
 from relationship_explorer.schema import About, Gender, Platform, Stance, Topic
 
 BLUE = "#257de0"
-EXAMPLES = ["How often do people call height a dealbreaker?", "What share of married people have sex once a month or less?",
-            "Do people choose looks more than they say they do?"]
+EXAMPLES = ["Is cheating getting more common?", "What age do people lose their virginity?", "Do couples with kids have less sex?",
+            "What penis size do women prefer?"]
 NAMES = {"youtube": "YouTube", "bluesky": "Bluesky", "reddit": "Reddit"}
 
 
@@ -50,17 +53,13 @@ def quotes(rows: list[dict]) -> None:
 
 
 def show(result: Result) -> None:
-    """One result: its chart, how many it rests on, and where it comes from."""
-    if result.name == "get_quotes":
-        return
+    """A count of posts: its chart, how many it rests on, and where it comes from."""
     rows = pd.DataFrame(result.rows)
     about = ", ".join(f"{tidy(k)}: {tidy(v)}" for k, v in result.args.items())
-    title = {"count_preferences": "Posts", "survey_share": "Survey", "data_coverage": "Posts collected",
-             "speed_dating_stated_vs_chosen": "Speed dating"}[result.name]
-    st.markdown(f"**{title}{' · ' if about else ''}{plain(about)}**")
+    st.markdown(f"**Posts{' · ' if about else ''}{plain(about)}**")
     if rows.empty or not result.n:
         st.info("Nothing matches.")
-    elif result.name == "count_preferences" and "group_by" not in result.args:
+    elif "group_by" not in result.args:
         row, cells = result.rows[0], st.columns(3)
         cells[0].metric("Posts", f"{row['posts']:,}")
         if row["own"]:
@@ -68,7 +67,7 @@ def show(result: Result) -> None:
             cells[2].metric("Call it a dealbreaker", f"{row['dealbreakers']:,}")
             if row["own"] < THIN and not result.thin:
                 st.warning(f"Too little data to say how often it's a dealbreaker: {row['own']:,} posts.")
-    elif result.name == "count_preferences":
+    else:
         rows["label"] = rows["label"].map(tidy)
         enough = rows[rows["own"] >= THIN]
         # How many posts each year has depends on what was collected, so a trend needs the share.
@@ -78,19 +77,6 @@ def show(result: Result) -> None:
                 st.caption(f"Years with under {THIN} such posts are only in the table.")
         else:
             bars(rows, "posts", "Posts")
-    elif result.name == "survey_share":
-        for group, part in rows.groupby("group", sort=False) if "group" in rows else [(None, rows)]:
-            if group:
-                st.caption(plain(str(group)))
-            bars(part, "share", "Share of US adults asked", True)
-    elif result.name == "speed_dating_stated_vs_chosen":
-        for gender, part in rows.rename(columns={"trait": "label"}).groupby("gender"):
-            st.caption({"woman": "Women", "man": "Men"}[gender])
-            said, did = st.columns(2)
-            with said:
-                bars(part, "stated_points", "Said: points out of 100")
-            with did:
-                bars(part, "link_with_yes", "Did: link between the rating and a yes")
     if result.thin:
         st.warning(f"Too little data to say: {result.n:,} {result.unit}.")
     st.caption(plain(f"{result.n:,} {result.unit}. {result.source}. {result.note}"))
@@ -99,25 +85,81 @@ def show(result: Result) -> None:
             st.dataframe(rows, hide_index=True)
 
 
-def show_reply(reply: agent.Reply) -> None:
-    for problem in reply.problems:
-        st.error(plain(problem))
-    if reply.answer is None:
-        return
-    st.subheader(plain(reply.answer.headline), anchor=False)
-    shown = [reply.results[i] for i in dict.fromkeys(reply.answer.result_ids) if i in reply.results]
-    cited = [row for q in dict.fromkeys(reply.answer.quote_ids) if (row := agent.quote(reply.results, q))]
-    say, do = [r for r in shown if r.name not in agent.DO], [r for r in shown if r.name in agent.DO]
-    if cited or any(r.name != "get_quotes" for r in say):
-        st.header("What people say", anchor=False)
-        for result in say:
-            show(result)
-        quotes(cited)
-    if do:
-        st.header("What people do", anchor=False)
-        for result in do:
-            show(result)
-    st.markdown(f"**Caveat:** {plain(reply.answer.caveat)}")
+def show_chart(chart: Chart) -> None:
+    st.markdown(f"#### {plain(chart.title)}")
+    if chart.subtitle:
+        st.caption(plain(chart.subtitle))
+    st.vega_lite_chart(chart.spec, width="stretch")
+    sources = {chart.url: chart.source} if chart.url else {f.url: source_line(f) for f in chart.findings}
+    links = " · ".join(f"{plain(text)} [Source]({url})" for url, text in sources.items())
+    st.caption(f"{plain(chart.note)} {links}".strip())
+
+
+OPINIONS = """<style>
+.say{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:4px 20px;padding:14px 0;border-top:1px solid rgba(128,128,128,.25)}
+.say b{font-weight:600}.say div{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.say i{width:13px;height:13px;border-radius:50%;background:#257de0}.say span{font-weight:600;margin-left:6px}
+.say p{grid-column:2;margin:4px 0 0;opacity:.85}.say a{color:inherit;opacity:.7;font-size:.85em}
+@media(max-width:560px){.say{grid-template-columns:1fr}.say p{grid-column:1}}
+</style>"""
+
+
+def opinions(said: Result) -> str:
+    """One dot per post, grouped by the view it gives, with one linked quote under each."""
+    parts = []
+    for row in said.rows:
+        quote = ""
+        if row["quotes"]:
+            q = row["quotes"][0]
+            quote = f'<p>“{escape(q["quote"])}” <a href="{escape(q["url"])}" target="_blank">{NAMES[q["platform"]]}</a></p>'
+        parts.append(f'<section class="say"><b>{escape(row["view"])}</b><div role="img" aria-label="{row["posts"]} posts">'
+                     f'{"<i></i>" * row["posts"]}<span>{row["posts"]}</span></div>{quote}</section>')
+    return OPINIONS + "".join(parts)
+
+
+def show_page(page: answer.Page) -> None:
+    st.header(plain(page.headline), anchor=False)
+    if page.charts:
+        st.subheader("What actually happens", anchor=False)
+        if not page.direct:
+            st.info("Nothing we found measures this directly. These are the closest charts.")
+        for chart in page.charts:
+            show_chart(chart)
+    elif page.said:
+        st.caption("No study or dataset we found has a number for this.")
+    if page.takeaway:
+        st.subheader("What people say online", anchor=False)
+        st.markdown(plain(page.takeaway))
+    if page.said:
+        st.html(opinions(page.said))
+        st.caption(f"One dot is one post. {page.said.n} posts answer this. This is what people post, not a survey.")
+    if page.gap:
+        st.subheader("The gap", anchor=False)
+        st.markdown(plain(page.gap))
+    with st.expander("How this was made"):
+        st.caption(plain(f"Made {page.made_on} in {page.seconds:.0f} seconds, for ${page.cost:.2f}."))
+        for note in [*page.notes, *page.problems, *page.failed]:
+            st.caption(plain(note))
+
+
+def find(question: str, fresh: bool) -> answer.Page:
+    if not fresh and (kept := answer.saved(question)):
+        return kept
+    client = tracing()
+    with (client.start_as_current_observation(name="answer") if client else contextlib.nullcontext()) as seen, st.status(
+            "Looking for data. A new question takes a few minutes.", expanded=True) as status:
+        page = answer.answer(question, tell=status.write)
+        if seen:
+            seen.update(output={"charts": len(page.charts), "posts": page.said.n if page.said else 0, "failed": len(page.failed),
+                                "cost": round(page.cost, 6)})
+        status.update(label="Done", state="complete", expanded=False)
+    answer.save(page)
+    return page
+
+
+def ask(question: str, fresh: bool = False) -> None:
+    st.session_state.question = question
+    st.session_state.asked = (question, fresh)
 
 
 @st.cache_resource
@@ -137,20 +179,23 @@ def pick(label: str, options, key: str):
 load_dotenv()
 st.set_page_config(page_title="Relationship explorer")
 st.title("Relationship explorer", anchor=False)
-st.caption("What people say about dating, next to what studies show they do.")
+st.caption("Ask anything about dating, relationships, marriage or sex. Get charts.")
 ask_tab, query_tab, sources_tab = st.tabs(["Ask", "Query", "Sources"])
 
 with queries.open_db() as con:  # opened for each run, so a rebuild isn't locked out
     with ask_tab:
         with st.form("ask", border=False):
-            question = st.text_input("Your question", placeholder=EXAMPLES[0], max_chars=300)
-            asked = st.form_submit_button("Ask", type="primary")
-        st.caption("Try: " + " · ".join(EXAMPLES))
-        if asked and question.strip():
-            with st.spinner("Looking through the data…"):
-                st.session_state.reply = agent.ask(question, agent.ChatModel(), con, tracing())
-        if "reply" in st.session_state:
-            show_reply(st.session_state.reply)
+            typed = st.text_input("Your question", key="question", placeholder=EXAMPLES[0], max_chars=300)
+            if st.form_submit_button("Ask", type="primary") and typed.strip():
+                st.session_state.asked = (typed, False)
+        with st.container(horizontal=True):
+            for example in (answer.recent(most=4) or EXAMPLES):
+                st.button(example, on_click=ask, args=(example,), type="tertiary")
+        if asked := st.session_state.pop("asked", None):
+            st.session_state.page = find(*asked)
+        if "page" in st.session_state:
+            show_page(st.session_state.page)
+            st.button("Search again from scratch", on_click=ask, args=(st.session_state.page.question, True))
 
     with query_tab:
         left, middle, right = st.columns(3)

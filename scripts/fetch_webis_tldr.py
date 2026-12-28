@@ -2,7 +2,8 @@
 """Download Webis-TLDR-17 and keep only dating and relationship posts.
 
 Webis-TLDR-17 is about 3.85M Reddit posts and comments (2006-2016) that end in a
-"TL;DR" summary. It ships as one 3.1 GB zip on Zenodo, licensed CC BY 4.0.
+"TL;DR" summary. Posts from the subreddits in data/nsfw_subreddits.txt are kept only when they
+mention nobody under 18. It ships as one 3.1 GB zip on Zenodo, licensed CC BY 4.0.
 See data/README.md for the citation.
 
 Usage:
@@ -35,6 +36,8 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+from relationship_explorer.rules import mentions_minor
+
 ZENODO_URL = "https://zenodo.org/records/1043504/files/corpus-webis-tldr-17.zip?download=1"
 ZIP_NAME = "corpus-webis-tldr-17.zip"
 ZIP_MD5 = "e2fb1d5026cdb895ea640bdb134d0398"
@@ -44,6 +47,7 @@ DATA_DIR = REPO_ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"
 OUT_DIR = DATA_DIR / "processed"
 SUBREDDITS_FILE = DATA_DIR / "subreddits.txt"
+NSFW_FILE = DATA_DIR / "nsfw_subreddits.txt"
 
 # Columns kept in the output, in order. "author" and "body"/"normalizedBody" are
 # left out: content + summary together hold the post text.
@@ -221,7 +225,8 @@ def filter_dating(zip_path: Path, limit: int | None, sample_size: int, seed: int
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    wanted = load_subreddits(SUBREDDITS_FILE)
+    nsfw = load_subreddits(NSFW_FILE)
+    wanted = load_subreddits(SUBREDDITS_FILE) | nsfw
     log(f"Keeping {len(wanted)} subreddits from {SUBREDDITS_FILE.relative_to(REPO_ROOT)}")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -254,6 +259,8 @@ def filter_dating(zip_path: Path, limit: int | None, sample_size: int, seed: int
             if sub not in wanted:
                 continue
             row = to_row(post)
+            if sub in nsfw and mentions_minor("\n".join(row[k] or "" for k in ("title", "content", "summary"))):
+                continue
             batch.append(row)
             kept[row["subreddit"]] += 1
             submissions[row["subreddit"]] += row["is_submission"]

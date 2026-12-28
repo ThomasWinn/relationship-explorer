@@ -6,7 +6,8 @@ import duckdb
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from relationship_explorer import agent, queries
+from relationship_explorer import answer, queries
+from relationship_explorer.charts import Chart
 from relationship_explorer.db import create_tables
 
 APP = Path(__file__).parents[1] / "app.py"
@@ -25,16 +26,28 @@ def app(tmp_path, monkeypatch):
             con.execute("INSERT INTO preferences VALUES (?, 'm', 'v1', 'height', 'wants', ?, NULL, NULL, ?, ?)",
                         [f"youtube:{i}", i < 5, ODD if i == 0 else f"Tall, please {i}.", url])
     monkeypatch.setattr(queries, "open_db", lambda: duckdb.connect(str(path), read_only=True))
+    monkeypatch.setattr(answer, "ANSWERS_PATH", tmp_path / "answers.duckdb")
+    for name in ("save", "saved", "recent"):  # their default path is fixed when the module loads
+        real = getattr(answer, name)
+        monkeypatch.setattr(answer, name, lambda *a, real=real, **k: real(*a, path=tmp_path / "answers.duckdb", **k))
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "")  # set, so .env can't turn tracing on in a test
     return AppTest.from_file(APP, default_timeout=20)
 
 
-def ask(app, monkeypatch, reply):
-    monkeypatch.setattr(agent, "ChatModel", lambda: None)
-    monkeypatch.setattr(agent, "ask", lambda question, model, con, langfuse: reply(con))
+CHART = Chart(title="It *held* steady", subtitle="Ever cheated", spec={"mark": "bar", "data": {"values": [{"a": 1}]}, "encoding": {
+    "x": {"field": "a", "type": "quantitative"}}}, findings=[], source="A survey", url="https://example.com/s")
+
+
+def ask(app, monkeypatch, asked=None, **page):
+    def answered(question, tell):
+        (asked if asked is not None else []).append(question)
+        tell("1 chart from datasets")
+        return answer.Page(question=question, **page)
+
+    monkeypatch.setattr(answer, "answer", answered)
     app.run()
     app.text_input[0].input("How often?")
-    return app.button[0].click().run()
+    return next(b for b in app.button if b.label == "Ask").click().run()
 
 
 def test_query_counts_posts_and_marks_thin_data(app):
@@ -58,21 +71,40 @@ def test_a_quote_shows_exactly_as_written(app):
     assert f"“{ODD}”" in [t.value for t in app.text]
 
 
-def test_an_answer_shows_its_result_quote_and_problems(app, monkeypatch):
-    def reply(con):
-        filters = queries.Filters(topic="height")
-        results = {"r1": queries.count_preferences(con, filters), "r2": queries.get_quotes(con, filters)}
-        answer = agent.Answer(headline="25 want ![x](http://evil.test/a.png)", result_ids=["r1"], quote_ids=["r2q1"],
-                              caveat="Few posts.", can_answer=True)
-        return agent.Reply(answer=answer, results=results, problems=["No result holds the number 9."])
+def said(quote):
+    return queries.Result(name="sort_posts", args={}, rows=[{"view": "wants <b>tall</b>", "posts": 12, "own": 12, "reported": 0, "quotes": [
+        {"quote": quote, "url": "https://example.com/1", "platform": "reddit", "date": None}]}], n=12, unit="posts", source="Posts.")
 
-    ask(app, monkeypatch, reply)
+
+def test_an_answer_shows_every_part(app, monkeypatch):
+    ask(app, monkeypatch, headline="15% ![x](http://evil.test/a.png)", charts=[CHART], takeaway="Most want it.", said=said("Hi"), gap="They agree.")
     assert not app.exception
-    assert "No result holds the number 9" in app.error[0].value
-    assert "![x](" not in app.subheader[0].value
-    assert [h.value for h in app.header] == ["What people say", "What the data holds"]
+    assert [h.value for h in app.subheader] == ["What actually happens", "What people say online", "The gap"]
+    assert "![x](" not in app.header[0].value and not app.info
+    assert any("A survey" in c.value and "https://example.com/s" in c.value for c in app.caption)
 
 
-def test_an_unreachable_model_shows_one_sentence(app, monkeypatch):
-    ask(app, monkeypatch, lambda con: agent.Reply(problems=["The model can't be reached."]))
-    assert not app.exception and len(app.error) == 1
+def test_strangers_words_cannot_add_markup(app, monkeypatch):
+    ask(app, monkeypatch, headline="A.", takeaway="B.", said=said("<img src=x onerror=alert(1)>"))
+    page = app.get("html")[0].proto.body
+    assert "<img" not in page and "<b>tall" not in page and page.count("<i></i>") == 12 and "https://example.com/1" in page
+
+
+def test_charts_that_are_only_close_are_marked(app, monkeypatch):
+    ask(app, monkeypatch, headline="Not sure.", charts=[CHART], direct=False)
+    assert "closest" in app.info[0].value
+
+
+def test_nothing_found_shows_one_sentence(app, monkeypatch):
+    ask(app, monkeypatch, headline="This page can't answer that yet.")
+    assert not app.exception and len(app.header) and not app.subheader
+
+
+def test_the_same_question_is_only_worked_out_once(app, monkeypatch):
+    asked = []
+    ask(app, monkeypatch, asked, headline="A.", charts=[CHART])
+    app.text_input[0].input("how often")
+    next(b for b in app.button if b.label == "Ask").click().run()
+    assert asked == ["How often?"] and any(b.label == "How often?" for b in app.button)
+    next(b for b in app.button if b.label.startswith("Search again")).click().run()
+    assert len(asked) == 2 and not app.exception

@@ -23,8 +23,8 @@ from pydantic import BaseModel, ConfigDict
 from relationship_explorer.extraction import Call, Prompt, cost
 from relationship_explorer.library import Card, Library, clean, slug
 from relationship_explorer.research import reader
+from relationship_explorer.rules import about_minors, is_sexual
 from relationship_explorer.sources import USER_AGENT, _plain
-from relationship_explorer.views import about_minors, is_sexual
 
 OWID, ZENODO, BOREALIS = "https://ourworldindata.org", "https://zenodo.org/api/records", "https://borealisdata.ca/api"
 OSF = "https://api.osf.io/v2/nodes/"  # allows about 100 requests an hour, so a project is only opened once picked

@@ -8,15 +8,13 @@ import pytest
 
 from relationship_explorer.db import create_tables
 from relationship_explorer.extraction import Call
+from relationship_explorer.rules import about_minors, is_sexual, mentions_minor
 from relationship_explorer.views import (
     MAX_PASSAGES,
     Second,
     SortedPost,
     Sorting,
-    about_minors,
     find_passages,
-    is_sexual,
-    mentions_minor,
     sort_posts,
 )
 
