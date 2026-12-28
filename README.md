@@ -128,3 +128,10 @@ by Arthur Heitmann.
 
 The charts above use the [General Social Survey](https://gss.norc.org) (NORC at the University of Chicago) and Columbia University's
 speed dating experiment.
+
+The repo includes one survey file: How Couples Meet and Stay Together (Rosenfeld, Thomas and Hausen, 2023), under the
+[Open Data Commons Attribution License](https://opendatacommons.org/licenses/by/1-0/). Its terms are in [data/README.md](data/README.md#terms).
+
+## License
+
+The code is under the [MIT License](LICENSE). The survey file keeps its own license.
