@@ -20,8 +20,8 @@ from relationship_explorer.review import improve
 from relationship_explorer.schema import About, Gender, Platform, Stance, Topic
 
 BLUE = "#257de0"
-EXAMPLES = ["Is cheating getting more common?", "What age do people lose their virginity?", "Do couples with kids have less sex?",
-            "What penis size do women prefer?"]
+EXAMPLES = ["How important are looks in relationships?", "Are married people happier?", "How do most couples meet now?",
+            "Do opposites attract?", "What makes couples break up?", "Can you be happy staying single?"]
 NAMES = {"youtube": "YouTube", "bluesky": "Bluesky", "reddit": "Reddit"}
 
 
@@ -193,8 +193,12 @@ with queries.open_db() as con:  # opened for each run, so a rebuild isn't locked
             if st.form_submit_button("Ask", type="primary") and typed.strip():
                 st.session_state.asked = (typed, False)
         with st.container(horizontal=True):
-            for example in (answer.recent(most=4) or EXAMPLES):
+            for example in EXAMPLES:
                 st.button(example, on_click=ask, args=(example,), type="tertiary")
+        if past := answer.recent():
+            with st.expander("Past questions"):
+                for question in past:
+                    st.button(question, key=f"past {question}", on_click=ask, args=(question,), type="tertiary")
         if asked := st.session_state.pop("asked", None):
             st.session_state.page = find(*asked)
         if "page" in st.session_state:

@@ -115,3 +115,13 @@ def test_the_same_question_is_only_worked_out_once(app, monkeypatch):
     assert asked == ["How often?"] and any(b.label == "How often?" for b in app.button)
     next(b for b in app.button if b.label.startswith("Search again")).click().run()
     assert len(asked) == 2 and not app.exception
+
+
+def test_past_questions_are_kept_apart_from_the_starters(app):
+    for question in ("What size do women prefer?", "Do opposites attract?"):  # the second is a starter too
+        answer.save(answer.Page(question=question, headline="It depends.", charts=[CHART]))
+    app.run()
+    past = next(e for e in app.expander if e.label == "Past questions")
+    assert not app.exception and [b.label for b in past.button] == ["Do opposites attract?", "What size do women prefer?"]
+    assert [b.label for b in app.button].count("What size do women prefer?") == 1
+    assert "How important are looks in relationships?" in [b.label for b in app.button]
