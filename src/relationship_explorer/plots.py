@@ -923,7 +923,8 @@ def data_charts(question: str, library: Library, only: list[str] | None = None, 
         rows = "" if _published(card) else f" {made.people:,} people{', weighted' if card.weight else ''}."
         found_by = "" if card.checked else " Found automatically, not checked by a person yet."
         charts.append(Chart(title=named_it if fits else plot.shows, subtitle=plot.shows if fits else "", spec=made.spec, findings=[],
-                            note=made.note, source=f"{card.publisher}: {card.title}, {card.years}.{rows}{found_by}", url=card.url, facts=made.found))
+                            note=made.note, source=f"{card.publisher}: {card.title}, {card.years}.{rows}{found_by}", url=card.url, facts=made.found,
+                            measures=_measures(plot, card)))
     answered = reply.columns == "answer it"
     if answered:
         measured = "\n".join(json.dumps({"chart": n, "measures": _measures(p, c), "who": f"{c.who}, {c.years}"}, ensure_ascii=False)

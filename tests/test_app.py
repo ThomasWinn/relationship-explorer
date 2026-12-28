@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 from relationship_explorer import answer, queries
 from relationship_explorer.charts import Chart
 from relationship_explorer.db import create_tables
+from relationship_explorer.review import improve
 
 APP = Path(__file__).parents[1] / "app.py"
 ODD = "**Tall** <b>only</b>, $5 or $6"
@@ -39,7 +40,8 @@ CHART = Chart(title="It *held* steady", subtitle="Ever cheated", spec={"mark": "
 
 
 def ask(app, monkeypatch, asked=None, **page):
-    def answered(question, tell):
+    def answered(question, tell, review):
+        assert review is improve
         (asked if asked is not None else []).append(question)
         tell("1 chart from datasets")
         return answer.Page(question=question, **page)

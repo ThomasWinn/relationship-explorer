@@ -84,6 +84,7 @@ class Chart(BaseModel):
     source: str = ""  # for a chart from a dataset, which has no findings
     url: str = ""
     facts: str = ""  # what its numbers say, for a chart from a dataset
+    measures: str = ""  # the survey's own words for what was measured, for a chart from a dataset
 
 
 def write(value: float, unit: str) -> str:

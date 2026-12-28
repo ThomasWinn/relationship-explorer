@@ -27,7 +27,7 @@ from relationship_explorer.extraction import Call, Prompt, cost, find_span
 from relationship_explorer.research import reader
 from relationship_explorer.rules import about_minors, is_sexual
 
-REVIEW_PROMPT = Prompt("review-v6", """You are a skeptical reader. You check a finished page that answers a question about dating, relationships, marriage or
+REVIEW_PROMPT = Prompt("review-v7", """You are a skeptical reader. You check a finished page that answers a question about dating, relationships, marriage or
 sex with charts, a few sentences and quotes from public posts. Code has already checked that every number is real. You look for real numbers
 and real quotes used wrongly. Most pages are mostly right, so expect to find little.
 
@@ -35,8 +35,9 @@ needs: the facts about people that would settle the question. "Do shy people sta
 have been single". "How many people regret a tattoo?" needs "whether people with a tattoo regret it".
 
 charts: one entry for every chart, in order.
-- proof: 3 to 10 words in a row, copied exactly from the chart's facts, or from what it shows, that say what was measured.
-- measures: what was measured, about whom, and who said or rated it, in under 15 words. Trust the facts over the title.
+- proof: 3 to 10 words in a row, copied exactly from the chart's `measures`, its facts, or what it shows, that say what was measured.
+- measures: what was measured, about whom, and who said or rated it, in under 15 words. Trust the chart's own `measures`, then its facts,
+  over the title.
 - title_says: what someone who read only the title and the line under it, `shows`, would think was measured, and who did the rating or
   the counting, in under 15 words. Take their words literally: "self-rated" and "a person's own rating" mean people rated themselves.
 - about: compare measures with needs, and forget the title. "the question" when it measures what needs names, or a main part of it. Everyday words and survey words for the same thing count as the
@@ -161,7 +162,7 @@ def render(page: Page) -> str:
 
 def _evidence(chart: Chart) -> str:
     """What a chart says apart from its title, which is what's being checked."""
-    return f"{chart.subtitle} {facts(chart)} {answer._source(chart)}"
+    return f"{chart.subtitle} {chart.measures} {facts(chart)} {answer._source(chart)}"
 
 
 def problems(page: Page, form: Form) -> list[Problem]:
@@ -251,12 +252,7 @@ def _fix(page: Page, found: list[Problem], form: Form, ask: Callable, write: Mod
 
     if why and (charts or page.said):
         told = f"Your last answer:\n{said}\n\nA careful reader found problems with it. Fix them and answer again: {' '.join(why)}"
-
-        def rewrite(model: Model, text: str) -> Written | None:  # Qwen sometimes writes only "...", which is the same as nothing
-            new = ask(model, f"{text}\n\n{told}")
-            return new and new.model_copy(update={name: "" for name in TEXTS if not re.search(r"\w", getattr(new, name))})
-
-        answer._write(page, charts, rewrite, write or reader(WRITE_PROMPT, Written, "EXPLORER_MODEL"))
+        answer._write(page, charts, lambda model, text: ask(model, f"{text}\n\n{told}"), write or reader(WRITE_PROMPT, Written, "EXPLORER_MODEL"))
         page.left_out = left_out + page.left_out
         page.direct = page.direct and not (again and not new)
     elif why:

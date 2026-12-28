@@ -133,6 +133,13 @@ def test_a_chart_problem_needs_words_that_are_in_the_chart(proof):
     assert problems(LOOKS, form([BETTER.model_copy(update={"proof": proof}), fine(2)])) == []
 
 
+def test_what_a_chart_really_measured_proves_a_wrong_title():
+    ages = chart("How old people were at their first time", "Age at first sex", "The middle person is at 43.").model_copy(update={"measures": "Age of respondent"})
+    page = LOOKS.model_copy(update={"charts": [ages]})
+    fixed = BETTER.model_copy(update={"proof": "Age of respondent", "title": "Half of the people asked are over 43", "subtitle": "How old they are"})
+    assert did(problems(page, form([fixed]))) == [("rewrite", "title", 1)] and "Age of respondent" in render(page)
+
+
 def test_a_title_can_show_what_a_chart_is_about():
     assert did(problems(VIRGINITY, form([off(1, "Most US adults' ages"), fine(2, "Men")]))) == [("drop", "chart", 1)]
 

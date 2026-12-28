@@ -295,6 +295,7 @@ def test_a_question_becomes_titled_charts(library):
     assert "Uni: Survey, 1990 to 2020. 6,000 people, weighted." in charts[0].source and "cheated (answers: yes | no" in pick.sent[0]
     assert "values" not in pick.sent[0] and json.loads(title.sent[0].split("\n")[2])["found"].startswith("All: ")
     assert json.loads(title.sent[0].split("\n")[2])["measures"] == "Had an affair, counting: yes, along Survey year"
+    assert charts[0].measures == "Had an affair, counting: yes, along Survey year"
 
 
 @pytest.mark.parametrize("verdict", [Verdict(missing="reasons", answer=False), httpx.ConnectError("down")])

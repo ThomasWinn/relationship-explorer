@@ -137,7 +137,8 @@ def _source(chart: Chart) -> str:
 
 
 def render(question: str, charts: list[Chart], said: Result | None) -> str:
-    lines = [json.dumps({"chart": i, "title": c.title, "shows": c.subtitle, "facts": facts(c)[:1500], "source": _source(c)}, ensure_ascii=False)
+    lines = [json.dumps({"chart": i, "title": c.title, "shows": c.subtitle, **({"measures": c.measures[:300]} if c.measures else {}),
+                         "facts": facts(c)[:1500], "source": _source(c)}, ensure_ascii=False)
              for i, c in enumerate(charts, 1)]
     posts = json.dumps({"posts": said.n, "views": {r["view"]: r["posts"] for r in said.rows}}, ensure_ascii=False) if said else "none"
     return f"Question: {question}\n\nCharts:\n" + ("\n".join(lines) or "none") + f"\n\nPosts: {posts}"
@@ -166,16 +167,19 @@ def check(written: Written, kept: list[Chart], said: Result | None) -> dict[str,
     for name, known, percents in (("headline", f"{charts} {posts}", bool(kept)), ("takeaway", posts, False), ("gap", f"{charts} {posts}", bool(kept))):
         if bad := _unbacked(getattr(written, name), known, percents):
             wrong[name] = f"The {name} has a number that isn't in the charts kept or the post counts: {', '.join(bad)}."
-    if not written.headline.strip():
+    if not re.search(r"\w", written.headline):  # Qwen sometimes writes only "..."
         wrong["headline"] = "The headline is empty."
-    if said and not written.takeaway.strip():
+    if said and not re.search(r"\w", written.takeaway):
         wrong["takeaway"] = "The takeaway is empty."
+    if written.gap.strip() and not re.search(r"\w", written.gap):
+        wrong["gap"] = "The gap has no words."
     return wrong
 
 
 def answer(question: str, lead: Model | None = None, write: Model | None = None, datasets=charts_for, studies=_studies, posts=_posts,
-           tell: Callable[[str], None] = lambda text: None) -> Page:
-    """The page for one question. A part that fails is named in `failed`; it never raises."""
+           tell: Callable[[str], None] = lambda text: None, review: Callable[[Page], tuple[Page, list]] | None = None) -> Page:
+    """The page for one question. A part that fails is named in `failed`; it never raises.
+    `review` reads the finished page and returns it fixed, with what was wrong: improve() in review.py."""
     start, question = time.monotonic(), " ".join(question.split())
     page = Page(question=question, headline="", made_on=datetime.now(UTC).date().isoformat())
     if is_sexual(question) and about_minors(question):
@@ -225,6 +229,10 @@ def answer(question: str, lead: Model | None = None, write: Model | None = None,
     if charts or page.said:
         tell("Writing the answer")
         _write(page, charts, ask, write or reader(WRITE_PROMPT, Written, "EXPLORER_MODEL"))
+        if review:
+            tell("Checking the answer")
+            page, wrong = review(page)
+            tell(f"{len(wrong) or 'No'} problem{'' if len(wrong) == 1 else 's'} found")
     else:
         page.headline, page.direct = "This page can't answer that yet. No study, dataset or set of posts we found covers it.", False
     page.seconds = round(time.monotonic() - start, 1)
@@ -295,8 +303,12 @@ def recent(path: Path = ANSWERS_PATH, most: int = 8) -> list[str]:
 if __name__ == "__main__":
     from dotenv import load_dotenv
 
+    from relationship_explorer.review import (
+        improve,  # it reads this module, so it can't load at the top
+    )
+
     load_dotenv()
-    made = answer(sys.argv[1], tell=lambda text: print(f"... {text}", flush=True))
+    made = answer(sys.argv[1], tell=lambda text: print(f"... {text}", flush=True), review=improve)
     save(made)
     print(f"\n{made.headline}\n")
     for shown in made.charts:

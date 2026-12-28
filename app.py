@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 from relationship_explorer import answer, queries
 from relationship_explorer.charts import Chart, source_line
 from relationship_explorer.queries import THIN, Filters, Result
+from relationship_explorer.review import improve
 from relationship_explorer.schema import About, Gender, Platform, Stance, Topic
 
 BLUE = "#257de0"
@@ -151,7 +152,7 @@ def find(question: str, fresh: bool) -> answer.Page:
     client = tracing()
     with (client.start_as_current_observation(name="answer") if client else contextlib.nullcontext()) as seen, st.status(
             "Looking for data. A new question takes a few minutes.", expanded=True) as status:
-        page = answer.answer(question, tell=status.write)
+        page = answer.answer(question, tell=status.write, review=improve)
         if seen:
             seen.update(output={"charts": len(page.charts), "posts": page.said.n if page.said else 0, "failed": len(page.failed),
                                 "cost": round(page.cost, 6)})

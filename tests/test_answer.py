@@ -53,10 +53,10 @@ def posts(leaves=8, forgives=4):
                   unit="posts", source="Public posts. Not a survey.")
 
 
-def go(write, question="How many people cheat?", charts=(CHEAT, AGES), studies=(), said=None, plan=None, studies_worker=None):
+def go(write, question="How many people cheat?", charts=(CHEAT, AGES), studies=(), said=None, plan=None, studies_worker=None, **more):
     work = {"datasets": lambda q: (list(charts), "From saved datasets.", 0.01), "studies": studies_worker or (lambda q, words: (list(studies), "", 0.02)),
             "posts": lambda q, words, views: (said or posts(), 0.03)}
-    return answer(question, lead=plan or lead(), write=write, **work)
+    return answer(question, lead=plan or lead(), write=write, **work, **more)
 
 
 def test_an_answer_has_all_four_parts_and_adds_up_its_cost():
@@ -125,6 +125,34 @@ def test_nothing_found_is_said_plainly_without_asking_the_writer():
     write = Scripted()
     page = go(write, charts=[], said=posts(1, 0))
     assert "can't answer" in page.headline and not write.sent and not page.charts
+
+
+@pytest.mark.parametrize("name", ["headline", "takeaway", "gap"])
+def test_a_text_with_no_words_goes_back_once(name):
+    write = Scripted(written(**{name: "..."}), written())
+    page = go(write)
+    assert len(write.sent) == 2 and getattr(page, name) == getattr(written(), name)
+
+
+def test_what_a_chart_measures_is_told_to_the_writer():
+    write = Scripted(written())
+    go(write, charts=[CHEAT.model_copy(update={"measures": "Ever cheated, along Survey year"})])
+    assert "Ever cheated, along Survey year" in write.sent[0]
+
+
+def test_a_finished_answer_is_reviewed_and_the_reviewed_page_is_shown():
+    seen, told = [], []
+
+    def review(page):
+        seen.append(page.headline)
+        return page.model_copy(update={"headline": "Better."}), ["a problem"]
+
+    page = go(Scripted(written()), review=review, tell=told.append)
+    assert seen == ["About 15% have cheated."] and page.headline == "Better." and told[-1] == "1 problem found"
+
+
+def test_an_answer_with_nothing_in_it_is_not_reviewed():
+    assert "can't answer" in go(Scripted(), charts=[], said=posts(1, 0), review=lambda page: 1 / 0).headline
 
 
 def test_posts_alone_can_answer():
