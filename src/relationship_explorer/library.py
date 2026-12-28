@@ -194,8 +194,8 @@ class Library:
         """Keep a cleaned dataset. The card goes last, so a dataset is only listed once it's all there."""
         self.folder.mkdir(parents=True, exist_ok=True)
         frame.to_parquet(self.folder / f"{card.slug}.parquet", index=False)
-        texts = [f"{c.label}: {', '.join(c.answers[:6])}" if c.answers else c.label for c in card.columns]
-        np.save(self.folder / f"{card.slug}.npy", self._vectors(texts))
+        # The label alone: with its answers added, "how often they had sex" was no longer close to "frequency of sex".
+        np.save(self.folder / f"{card.slug}.npy", self._vectors([c.label for c in card.columns]))
         (self.folder / f"{card.slug}.json").write_text(card.model_dump_json(indent=1))
 
     def load(self, card: Card, columns: list[str]) -> pd.DataFrame:
@@ -213,8 +213,9 @@ class Library:
         asked /= np.linalg.norm(asked, axis=1, keepdims=True) + 1e-9
         vectors = np.concatenate([np.load(self.folder / f"{card.slug}.npy") for card in cards])
         scores = vectors @ asked.T / (np.linalg.norm(vectors, axis=1, keepdims=True) + 1e-9)
-        turns = np.argsort(np.argsort(-scores, axis=0, kind="stable"), axis=0).min(axis=1)
         every = [(card, column) for card in cards for column in card.columns]
+        scores += 0.01 * np.log10([[max(column.people, 1)] for _, column in every])  # between two alike, the one more people answered
+        turns = np.argsort(np.argsort(-scores, axis=0, kind="stable"), axis=0).min(axis=1)
         found: dict[str, list[Column]] = {}
         for i in np.lexsort((-scores.max(axis=1), turns))[:most]:
             found.setdefault(every[i][0].slug, []).append(every[i][1])

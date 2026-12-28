@@ -214,3 +214,10 @@ def test_a_year_in_the_address_beats_the_date_the_search_gives():
 def test_sites_of_unsourced_numbers_and_plain_http_are_left_out():
     urls = ["https://worldmetrics.org/x", "https://www.quora.com/x", "http://example.com/x"]
     assert sources(Web(brave=[result(u) for u in urls])).web("q") == []
+
+
+def test_a_researchers_words_go_only_to_the_word_search():
+    web = Web(keyword=[work("A")])
+    sources(web).papers("Do couples sleep apart?", "sleep separately")
+    asked = [url for url in web.asked if "openalex" in url]
+    assert sum("sleep+separately" in url or "sleep%20separately" in url for url in asked) == 1 and len(asked) == 2

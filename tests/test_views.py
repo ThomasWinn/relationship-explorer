@@ -8,9 +8,15 @@ import pytest
 
 from relationship_explorer.db import create_tables
 from relationship_explorer.extraction import Call
-from relationship_explorer.rules import about_minors, is_sexual, mentions_minor
+from relationship_explorer.rules import (
+    about_minors,
+    is_sexual,
+    mentions_minor,
+    only_as_a_parent,
+)
 from relationship_explorer.views import (
     MAX_PASSAGES,
+    NoFairCount,
     Second,
     SortedPost,
     Sorting,
@@ -86,7 +92,7 @@ def test_over_the_limit_opinions_in_the_first_person_come_first(con):
 
 @pytest.mark.parametrize("text", [
     "I (17F) said so.", "He is 16 years old.", "My [15m] friend", "a 9-year-old", "She's 14.", "when I was twelve",
-    "teenagers", "in high school", "she was underage", "our kids", "a child", "12yo", "f16 here", "at age 13", "a minor",
+    "adolescents", "schoolgirls", "teenagers", "in high school", "she was underage", "our kids", "a child", "12yo", "f16 here", "at age 13", "a minor",
     "How often do 15 year olds date?", "two 16yos"])
 def test_mentions_of_anyone_under_18(text):
     assert mentions_minor(text)
@@ -114,6 +120,25 @@ def test_being_a_parent_is_not_about_minors(text):
     "Do couples with kids aged 14 let them have sex?", "Do people with kids who have sex worry?", "underage sex"])
 def test_a_question_about_the_minors_themselves_still_is(text):
     assert about_minors(text)
+
+
+@pytest.mark.parametrize("text, kept", [
+    ("We have two kids and no sex.", True), ("Our kids sleep in the next room.", True), ("No sex since the kids came.", True),
+    ("We have kids. She was 16 when we met.", False), ("Our teenager walked in.", False), ("He abused our kids.", False), ("sex with my kids", False),
+    ("sex with our two kids", False), ("I was a child then.", False), ("kids at my school", False), ("We have kids who have sex.", False)])
+def test_posts_by_parents_are_told_apart_from_posts_about_children(text, kept):
+    assert only_as_a_parent(text) is kept
+
+
+def test_a_question_about_parents_reads_posts_by_parents(con):
+    add(con, "I like sex less since we had our two kids.", "I like sex less since our teen moved back. We have kids.")
+    found, _ = find_passages(con, [["sex"], ["kids"]], True, parents=True)
+    assert [p.post_id for p in found] == ["reddit:0"]
+
+
+def test_a_count_that_would_leave_out_too_much_is_not_made(con):
+    with pytest.raises(NoFairCount):
+        sort_posts(con, "When do people lose their virginity?", [["virginity"]], ["as a teenager", "after 20"])
 
 
 def test_only_sexual_questions_drop_posts_that_mention_a_minor(con):

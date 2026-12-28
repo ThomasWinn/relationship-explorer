@@ -30,6 +30,7 @@ from relationship_explorer.extraction import (
     find_span,
 )
 from relationship_explorer.queries import Result
+from relationship_explorer.rules import about_minors, is_sexual
 from relationship_explorer.sources import WEB_KINDS, Source, Sources
 
 MAX_OPEN = 4  # sources from one search
@@ -239,14 +240,16 @@ Model = Callable[[str], Call]
 
 
 def find_studies(query: str, sources: Sources | None = None, pick: Model | None = None,
-                 read: Model | None = None) -> tuple[Result, float]:
+                 read: Model | None = None, words: str = "") -> tuple[Result, float]:
     """Checked numbers that answer the question, the most trusted source first, and what finding them cost.
+    `words` are a researcher's words for it, for the search that goes by words.
 
     A source, service or model that fails is skipped and named in the result's note; this never raises for one.
     """
     sources = sources or Sources()
     pick, read = pick or reader(PICK_PROMPT, Picks), read or reader(READ_PROMPT, Reading)
     costs, failed, dropped, seen = [], [], Counter(), set()
+    sexual = is_sexual(query)  # then nothing about people under 18 is opened or shown
 
     def ask(model: Model, text: str) -> BaseModel | None:
         try:
@@ -273,7 +276,7 @@ def find_studies(query: str, sources: Sources | None = None, pick: Model | None 
         return found
 
     def search(candidates: list[Source]) -> list[Finding]:
-        candidates = [c for c in candidates if c.url not in seen]
+        candidates = [c for c in candidates if c.url not in seen and not (sexual and about_minors(c.title))]
         if not candidates:
             return []
         picks = ask(pick, render_choices(query, candidates))
@@ -284,11 +287,12 @@ def find_studies(query: str, sources: Sources | None = None, pick: Model | None 
         with ThreadPoolExecutor(MAX_OPEN) as pool:
             return [f for found in pool.map(read_one, chosen) for f in found]
 
-    findings = search(sources.papers(query))
+    findings = search(sources.papers(query, words))
     if len(findings) < ENOUGH:
         findings += search(sources.web(f"{query} survey"))
     # Two pages can lead to the same study.
-    rows = list({(f.url, f.measure, f.group, f.value): f for f in findings}.values())
+    rows = list({(f.url, f.measure, f.group, f.value): f for f in findings
+                 if not (sexual and about_minors(f"{f.title}. {f.measure}. {f.group}."))}.values())
     rows.sort(key=lambda f: f.level)
     bad = dropped.total() - dropped["repeat"]
     note = f"{bad} number{'' if bad == 1 else 's'} didn't pass the checks." if bad else ""

@@ -173,7 +173,7 @@ class FakeSources:
         self._papers, self._web, self.linked, self.failed, self.opened = papers, web, linked, list(failed), []
         self.searched_web = False
 
-    def papers(self, query):
+    def papers(self, query, words=""):
         return list(self._papers)
 
     def web(self, query):
@@ -283,3 +283,20 @@ def test_nothing_found_anywhere_says_what_was_down():
 def test_a_model_that_is_down_is_named():
     result, _ = find(FakeSources([says("A", 10)]), pick=lambda u: httpx.ConnectError("x"), read=lambda u: httpx.ConnectError("x"))
     assert result.rows == [] and "reading model" in result.note
+
+
+def test_studies_of_minors_are_never_opened_for_a_question_about_sex():
+    s = FakeSources([says("Sexual behaviour of adolescents", 10), says("Couples", 20, 30, 40)])
+    result, _ = find_studies("How often do people have sex?", s, Scripted(pick_all), Scripted(read_all))
+    assert s.opened == ["Couples"] and {r["value"] for r in result.rows} == {20, 30, 40}
+    s = FakeSources([says("Dating by adolescents", 10)])
+    assert find_studies("How often do people date?", s, Scripted(pick_all), Scripted(read_all))[0].n == 1
+
+
+def test_numbers_about_minors_are_left_out_of_an_answer_about_sex():
+    def read(user):
+        return Reading(publisher="news or blog", passages=[Passage(quote="Of women 20% did.", n=None, numbers=[
+            number(20), number(20).model_copy(update={"group": "Girls aged 15"})])])
+
+    result, _ = find_studies("How often do people have sex?", FakeSources([says("Couples", 20)]), Scripted(pick_all), Scripted(read))
+    assert [r["group"] for r in result.rows] == [number(20).group]

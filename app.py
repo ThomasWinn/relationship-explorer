@@ -90,7 +90,8 @@ def show_chart(chart: Chart) -> None:
     if chart.subtitle:
         st.caption(plain(chart.subtitle))
     st.vega_lite_chart(chart.spec, width="stretch")
-    sources = {chart.url: chart.source} if chart.url else {f.url: source_line(f) for f in chart.findings}
+    # A paper can give several numbers. The one with a sample size says the most about it.
+    sources = {chart.url: chart.source} if chart.url else {f.url: source_line(f) for f in sorted(chart.findings, key=lambda f: f.n or 0)}
     links = " · ".join(f"{plain(text)} [Source]({url})" for url, text in sources.items())
     st.caption(f"{plain(chart.note)} {links}".strip())
 
@@ -111,7 +112,7 @@ def opinions(said: Result) -> str:
         quote = ""
         if row["quotes"]:
             q = row["quotes"][0]
-            quote = f'<p>“{escape(q["quote"])}” <a href="{escape(q["url"])}" target="_blank">{NAMES[q["platform"]]}</a></p>'
+            quote = f'<p>“{escape(q["quote"].strip('"“” '))}” <a href="{escape(q["url"])}" target="_blank">{NAMES[q["platform"]]}</a></p>'
         parts.append(f'<section class="say"><b>{escape(row["view"])}</b><div role="img" aria-label="{row["posts"]} posts">'
                      f'{"<i></i>" * row["posts"]}<span>{row["posts"]}</span></div>{quote}</section>')
     return OPINIONS + "".join(parts)
@@ -138,6 +139,8 @@ def show_page(page: answer.Page) -> None:
         st.markdown(plain(page.gap))
     with st.expander("How this was made"):
         st.caption(plain(f"Made {page.made_on} in {page.seconds:.0f} seconds, for ${page.cost:.2f}."))
+        if page.left_out:
+            st.caption(plain(f"Found but left out: {'; '.join(page.left_out)}."))
         for note in [*page.notes, *page.problems, *page.failed]:
             st.caption(plain(note))
 
@@ -178,7 +181,7 @@ def pick(label: str, options, key: str):
 
 load_dotenv()
 st.set_page_config(page_title="Relationship explorer")
-st.title("Relationship explorer", anchor=False)
+st.markdown("**Relationship explorer**")
 st.caption("Ask anything about dating, relationships, marriage or sex. Get charts.")
 ask_tab, query_tab, sources_tab = st.tabs(["Ask", "Query", "Sources"])
 

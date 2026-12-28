@@ -41,7 +41,7 @@ Name only things to measure, not groups of people or years.
 Example. Question: Are people having fewer kids?
 {"labels": ["number of children ever born", "how many children have you had", "ideal number of children in a family", "expects to have more children", "age when first child was born"]}""")
 
-PICK_PROMPT = Prompt("plots-v4", """You choose charts for a page that answers questions about dating, relationships, marriage and sex.
+PICK_PROMPT = Prompt("plots-v5", """You choose charts for a page that answers questions about dating, relationships, marriage and sex.
 You get the question and the columns of some datasets. Code draws what you choose from the raw rows, so never write a value.
 
 First say what the question `asks`: what a survey would have to measure to answer it, in a few words. Then say what the `columns` are
@@ -69,6 +69,7 @@ Fields:
   pick up to 6 countries for a line. Bars with `by` a country rank the highest ones on their own.
 - shows: what the chart shows in plain words, under 12 words, with who it is about. No numbers and no conclusions.
 
+When two columns measure much the same thing, take the one with far more rows and years. A few hundred people can't be split into groups.
 Mix the kinds. Use line whenever a dataset ran over many years.
 
 Example. Question: Do married people cheat more than they used to?

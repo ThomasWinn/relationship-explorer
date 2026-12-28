@@ -7,12 +7,12 @@ import sys
 
 from relationship_explorer.charts import Chart
 from relationship_explorer.library import Library
-from relationship_explorer.plots import MAX_PLOTS, data_charts
+from relationship_explorer.plots import data_charts
 from relationship_explorer.scout import scout
 
 
 def charts_for(question: str, library: Library | None = None, find=scout, draw=data_charts) -> tuple[list[Chart], str, float]:
-    """Up to 5 charts, how they were found, and the cost. A new dataset is saved, so the next question finds it at home."""
+    """Up to 5 charts from what we have and 5 from what the scout found, how they were found, and the cost. A new dataset is saved, so the next question finds it at home."""
     library = library or Library()
     charts, answered, spent = draw(question, library)
     if answered:
@@ -25,7 +25,7 @@ def charts_for(question: str, library: Library | None = None, find=scout, draw=d
         spent += cost
     said = "A new dataset answers it." if fits else "No dataset answers it directly, so these are about nearby things." if new or charts else (
         "No dataset is about this.")
-    return (new + charts)[:MAX_PLOTS], " ".join(filter(None, [said, scouted.note])), spent
+    return new + charts, " ".join(filter(None, [said, scouted.note])), spent
 
 
 if __name__ == "__main__":

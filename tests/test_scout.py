@@ -18,6 +18,7 @@ from relationship_explorer.scout import (
     Description,
     Scouted,
     Searches,
+    Translated,
     read_table,
     scout,
 )
@@ -79,7 +80,7 @@ class Model:
         return Call(result=self.result, stop_reason="end_turn", input_tokens=0, output_tokens=0)
 
 
-TOLD = Description(who="one married adult", years="2020", columns=[
+TOLD = Description(who="one married adult", years="2020", language="English", columns=[
     Described(name="sat", label="Satisfaction (1 to 7)", answers=[]),
     Described(name="cheat", label="Had an affair", answers=[Answer(code="1", meaning="yes"), Answer(code="2", meaning="no")]),
     Described(name="mystery", label="Some group", answers=[]), Described(name="made_up", label="Not there", answers=[])])
@@ -90,11 +91,11 @@ def library(tmp_path):
     return Library(tmp_path, lambda texts: [[1.0]] * len(texts))
 
 
-def go(library, web, picks, question="Why do married people have affairs?", describe=None):
+def go(library, web, picks, question="Why do married people have affairs?", describe=None, translate=None):
     archives = Archives(httpx.Client(transport=httpx.MockTransport(web)))
     choose = Model(Choice(picks=picks))
     describe = describe or Model(TOLD)
-    return scout(question, library, archives, Model(Searches(searches=["affair"])), choose, describe)[0], choose, describe
+    return scout(question, library, archives, Model(Searches(searches=["affair"])), choose, describe, translate)[0], choose, describe
 
 
 def test_a_survey_is_found_explained_and_saved(library):
@@ -144,7 +145,7 @@ def test_a_qualtrics_export_brings_its_own_labels_and_no_private_details(library
 
 def test_a_kind_of_person_is_never_a_bare_number(library):
     raw = "sat,g,age,open,id\n" + "".join(f"{i % 4 + 1},{i % 5 + 1},{20 + i % 40},{i % 7 + 1},{i}\n" for i in range(200))
-    told = Description(who="one adult", years="2020", columns=[Described(name=n, label=label, answers=[]) for n, label in (
+    told = Description(who="one adult", years="2020", language="English", columns=[Described(name=n, label=label, answers=[]) for n, label in (
         ("sat", "Satisfaction (1 to 4)"), ("g", "Gender"), ("age", "Age"), ("open", "I would enjoy my partner having sex with others"), ("id", "Anonymous person identifier"))])
     result, _, _ = go(library, Web(survey=raw), [2], describe=Model(told))
     assert [c.name for c in library.card(result.saved[0]).columns] == ["sat", "age", "open"]
@@ -241,3 +242,23 @@ def test_the_scout_only_goes_out_when_home_has_no_answer(at_home, away, saved, t
     charts, how, spent = charts_for("q", object(), find, draw)
     assert [c.title for c in charts] == titles and said in how and bool(went) is not at_home[1]
     assert spent == 1.0 + (0.5 if went else 0) + (1.0 if saved else 0)
+
+
+def spanish(*texts):
+    return Model(Translated(texts=list(texts)))
+
+
+def test_a_dataset_in_another_language_is_put_into_english(library):
+    title = "Aventuras"
+    told = TOLD.model_copy(update={"language": "Spanish"})
+    translate = spanish("Affairs", "Satisfaction (1 to 7)", "Had an affair", "yes, once", "never")
+    result, _, _ = go(library, Web(title=title), [2], describe=Model(told), translate=translate)
+    card = library.card(result.saved[0])
+    assert card.title == "Affairs (translated)" and [c.label for c in card.columns] == ["Satisfaction (1 to 7)", "Had an affair"]
+    assert set(library.load(card, ["cheat"])["cheat"]) == set(card.column("cheat").answers) == {"yes, once", "never"}
+
+
+@pytest.mark.parametrize("texts", [["Affairs"], ["A", "B", "C", "same", "same"], ["A", "B", "", "yes", "no"]])
+def test_a_translation_that_loses_something_is_not_used(library, texts):
+    told = TOLD.model_copy(update={"language": "Spanish"})
+    assert go(library, Web(), [2], describe=Model(told), translate=spanish(*texts))[0].saved == []

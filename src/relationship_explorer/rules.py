@@ -14,7 +14,7 @@ _MINOR = re.compile("|".join([
     # "She's 14.", but not "He is 6 inches"
     (rf"\b(?:i|he|she|they|we|who)(?:['’](?:s|m|re)| is| was| am| are| were| turned) (?:only |just )?{_UNDER_18}"
     r"(?=\s*(?:[.,;!?)]|and\b|when\b|at the time|$))"),
-    r"\bteen(?:s|ager?s?|aged)?\b|\bpre-?teens?\b|\bunder-?age\b|\bminors\b|\ba minor(?=\s*(?:[.,;!?)]|$))",
+    r"\bteen(?:s|ager?s?|aged)?\b|\bpre-?teens?\b|\badolescen\w*|\bjuveniles?\b|\bschool ?(?:girls?|boys?)\b|\bunder-?age\b|\bminors\b|\ba minor(?=\s*(?:[.,;!?)]|$))",
     r"\b(?:high|middle|elementary|grade) ?school\w*|\bkids?\b|\bchild(?:ren|hood)?\b|\btoddlers?\b"]), re.IGNORECASE)
 _CHILD = r"(?:kids?|child(?:ren)?|toddlers?)\b"
 _KIDS = rf"{_CHILD}(?! (?:who|that|have|has|had|are|were|aged?|watch\w*|\w+ing)\b)"
@@ -40,3 +40,20 @@ def about_minors(text: str) -> bool:
     """Whether a question or a label is about people under 18, and not about adults who have children. Posts get
     the stricter mentions_minor."""
     return mentions_minor(_PARENTS.sub(" ", text))
+
+
+_OF_THEIRS = r"(?:my|our|the|your|their|his|her|both|two|three|four|\d|young|small|little|no|any|more|other|have|having|had|want|with|without|and|of)"
+_RAISING = re.compile(rf"\b(?:{_OF_THEIRS} ){{1,3}}{_KIDS}", re.IGNORECASE)
+_HARM = re.compile(r"\b(?:molest\w*|abus\w*|rap(?:e[ds]?|ing|ists?)|incest\w*|assault\w*|groom(?:ed|ing|ers?)|pa?edo\w*|predators?)\b"
+                   rf"|\bsex\w* (?:with|to|by|on|and|between) (?:\w+ ){{0,3}}{_CHILD}", re.IGNORECASE)
+
+
+def only_as_a_parent(text: str) -> bool:
+    """Whether a post brings up children only as someone's own, such as "we have two kids". No ages, teens or school,
+    and nothing about abuse."""
+    return not _HARM.search(text) and not mentions_minor(_RAISING.sub(" ", _PARENTS.sub(" ", text)))
+
+
+def without_kids(text: str) -> str:
+    """The text without the bare word for children, for checking what people say about being a parent."""
+    return re.sub(_CHILD, " ", text, flags=re.IGNORECASE)

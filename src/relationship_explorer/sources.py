@@ -164,11 +164,11 @@ class Sources:
                 self.failed.append(service)
             return None
 
-    def papers(self, query: str) -> list[Source]:
-        """Papers that have at least an abstract, best matches first."""
+    def papers(self, query: str, words: str = "") -> list[Source]:
+        """Papers that have at least an abstract, best matches first. The word search uses `words` when given."""
         def search(service: str, how: str) -> list[dict]:
             found = self._json(service, "GET", OPENALEX, params={
-                how: query, "per_page": 10, "select": OPENALEX_FIELDS, "api_key": os.environ["OPENALEX_API_KEY"]})
+                how: words or query if how == "search" else query, "per_page": 10, "select": OPENALEX_FIELDS, "api_key": os.environ["OPENALEX_API_KEY"]})
             return found["results"] if found else []
 
         with ThreadPoolExecutor() as pool:

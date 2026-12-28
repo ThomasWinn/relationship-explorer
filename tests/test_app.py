@@ -90,6 +90,11 @@ def test_strangers_words_cannot_add_markup(app, monkeypatch):
     assert "<img" not in page and "<b>tall" not in page and page.count("<i></i>") == 12 and "https://example.com/1" in page
 
 
+def test_a_quote_that_brings_its_own_marks_gets_one_pair(app, monkeypatch):
+    ask(app, monkeypatch, headline="A.", takeaway="B.", said=said('"Hi"'))
+    assert "“Hi”" in app.get("html")[0].proto.body
+
+
 def test_charts_that_are_only_close_are_marked(app, monkeypatch):
     ask(app, monkeypatch, headline="Not sure.", charts=[CHART], direct=False)
     assert "closest" in app.info[0].value

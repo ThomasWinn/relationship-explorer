@@ -19,7 +19,13 @@ from pydantic import BaseModel, ConfigDict
 from relationship_explorer.extraction import Call, Prompt, cost, find_span
 from relationship_explorer.queries import Result
 from relationship_explorer.research import reader
-from relationship_explorer.rules import about_minors, is_sexual, mentions_minor
+from relationship_explorer.rules import (
+    about_minors,
+    is_sexual,
+    mentions_minor,
+    only_as_a_parent,
+    without_kids,
+)
 
 MAX_PASSAGES = 200  # sent to a model for one question
 MAX_SCANNED = 5_000  # posts read in full; very common words match many more
@@ -72,6 +78,10 @@ For example, if the question is whether women prefer tall men and v1 is "prefers
 {_RULES}""")
 
 View = Literal["v1", "v2", "v3", "v4", "v5", "none"]
+
+
+class NoFairCount(ValueError):
+    """The views need posts that are left out, so counting the rest would mislead."""
 
 
 class _Strict(BaseModel):
@@ -137,9 +147,10 @@ def _passage(text: str, groups: list[re.Pattern]) -> str | None:
 
 
 def find_passages(con: duckdb.DuckDBPyConnection, words: list[list[str]], sexual: bool,
-                  views: list[str] = ()) -> tuple[list[Passage], int]:
+                  views: list[str] = (), parents: bool = False) -> tuple[list[Passage], int]:
     """Passages with a word from every group, and how many posts had one. For a sexual question, no post that
-    mentions anyone under 18 is among them. The ones likeliest to give an opinion come first."""
+    mentions anyone under 18 is among them, except as the writer's own children when it's about parents. The ones
+    likeliest to give an opinion come first."""
     patterns = [_pattern(group) for group in words]
     matches = " AND ".join("regexp_matches(text, ?, 'i')" for _ in patterns)
     posts = con.execute(
@@ -149,7 +160,7 @@ def find_passages(con: duckdb.DuckDBPyConnection, words: list[list[str]], sexual
     found = {}
     for post_id, platform, url, date, text in posts:
         passage = _passage(text, groups)
-        if passage and not (sexual and mentions_minor(text)):
+        if passage and not (sexual and mentions_minor(text) and not (parents and only_as_a_parent(text))):
             key = re.sub(r"\W+", " ", passage).lower().strip()  # the same post is often shared twice
             found.setdefault(key, Passage(post_id=post_id, platform=platform, url=url, date=date, text=passage))
     # Every view's own words count, so no view is favored.
@@ -188,11 +199,13 @@ def sort_posts(con: duckdb.DuckDBPyConnection, question: str, words: list[list[s
         raise ValueError("views must be 2 to 5")
     asked = [question, *views, *(w for group in words for w in group)]
     sexual = is_sexual(*asked)
-    looked_for = [] if mentions_minor(question) else [w for group in words for w in group]  # "kids" is fine to look for when asking about parents
-    if sexual and any(map(about_minors, [question, *views, *looked_for])):
+    parents = mentions_minor(question)  # and the question isn't about the children, or it stops here
+    if sexual and about_minors(question):
         raise ValueError("posts can't be sorted for a sexual question about anyone under 18")
+    if sexual and any(mentions_minor(without_kids(t) if parents else t) for t in asked[1:]):
+        raise NoFairCount("posts about sex that mention anyone under 18 are left out, so a count would mislead")
 
-    passages, matched = find_passages(con, words, sexual, views)
+    passages, matched = find_passages(con, words, sexual, views, parents)
     costs = []
 
     def ask(model: Model, text: str) -> BaseModel | None:

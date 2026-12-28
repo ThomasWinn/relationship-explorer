@@ -16,6 +16,7 @@ from relationship_explorer.charts import Chart
 from relationship_explorer.extraction import Call
 from relationship_explorer.queries import Result
 from relationship_explorer.research import Finding
+from relationship_explorer.views import NoFairCount
 
 SPEC = {"mark": "bar", "data": {"values": []}}
 CHEAT = Chart(title="Cheating held steady", subtitle="Ever cheated", spec=SPEC, findings=[], source="GSS", url="https://gss.org", facts="1991: 15%. 2022: 15%.")
@@ -53,7 +54,7 @@ def posts(leaves=8, forgives=4):
 
 
 def go(write, question="How many people cheat?", charts=(CHEAT, AGES), studies=(), said=None, plan=None, studies_worker=None):
-    work = {"datasets": lambda q: (list(charts), "From saved datasets.", 0.01), "studies": studies_worker or (lambda q: (list(studies), "", 0.02)),
+    work = {"datasets": lambda q: (list(charts), "From saved datasets.", 0.01), "studies": studies_worker or (lambda q, words: (list(studies), "", 0.02)),
             "posts": lambda q, words, views: (said or posts(), 0.03)}
     return answer(question, lead=plan or lead(), write=write, **work)
 
@@ -62,7 +63,7 @@ def test_an_answer_has_all_four_parts_and_adds_up_its_cost():
     write = Scripted(written())
     page = go(write)
     assert (page.headline, page.takeaway, page.gap) == ("About 15% have cheated.", "Most leave.", "Few admit it.")
-    assert [c.title for c in page.charts] == ["Cheating held steady"]  # the writer left out the one about age
+    assert [c.title for c in page.charts] == ["Cheating held steady"] and page.left_out == ["How old they are"]
     assert [r["view"] for r in page.said.rows] == ["leaves", "forgives"]  # most posts first, empty views gone
     assert page.cost == pytest.approx(0.06 + 2 * (1000 * 2 + 100 * 10) / 1e6) and not page.problems
     assert "15%" in write.sent[0] and "I left." not in write.sent[0]  # it never reads a post
@@ -83,6 +84,20 @@ def test_a_number_no_chart_holds_goes_back_once():
     write = Scripted(written(headline="22% have cheated."), written())
     page = go(write)
     assert "22" in write.sent[1] and page.headline == "About 15% have cheated." and not page.problems
+
+
+def test_a_number_can_be_rounded_but_a_count_cannot():
+    often = CHEAT.model_copy(update={"facts": "None: 9.92. Five: 5.11. People: 243."})
+    assert not go(Scripted(written(headline="About 10 times, against 5.")), charts=[often]).problems
+    assert go(Scripted(written(headline="About 240 people."), written(headline="About 240 people.")), charts=[often]).problems
+
+
+def test_no_count_is_made_when_too_many_posts_are_left_out():
+    def unfair(question, words, views):
+        raise NoFairCount("x")
+
+    page = answer("When?", lead=lead(), write=Scripted(written()), datasets=lambda q: ([CHEAT], "", 0), studies=lambda q, words: ([], "", 0), posts=unfair)
+    assert "under 18" in page.takeaway and page.said is None and not page.failed and page.charts
 
 
 def test_a_number_from_a_chart_left_out_does_not_count():
@@ -123,7 +138,7 @@ def test_when_no_chart_answers_it_the_page_says_so():
 
 
 def test_a_worker_that_breaks_leaves_the_others_standing():
-    def broken(question):
+    def broken(question, words):
         raise RuntimeError("boom")
 
     page = go(Scripted(written()), studies_worker=broken)
@@ -137,7 +152,7 @@ def test_a_writer_that_is_down_leaves_the_charts():
 
 def test_without_a_lead_the_question_itself_is_searched():
     asked = []
-    page = go(Scripted(written()), plan=Scripted(None), studies_worker=lambda q: (asked.append(q) or [], "", 0))
+    page = go(Scripted(written()), plan=Scripted(None), studies_worker=lambda q, words: (asked.append(q) or [], "", 0))
     assert asked == ["How many people cheat?"] and page.charts and page.said is None
 
 
@@ -148,7 +163,7 @@ def test_sex_and_minors_is_the_one_thing_it_will_not_do():
 
 def test_it_says_what_it_is_doing():
     told = []
-    answer("How many people cheat?", lead=lead(), write=Scripted(written()), datasets=lambda q: ([CHEAT], "", 0), studies=lambda q: ([], "", 0),
+    answer("How many people cheat?", lead=lead(), write=Scripted(written()), datasets=lambda q: ([CHEAT], "", 0), studies=lambda q, words: ([], "", 0),
            posts=lambda q, w, v: (posts(), 0), tell=told.append)
     assert len(told) == 5 and "1 chart from datasets" in told and "12 posts that answer" in told
 
