@@ -130,7 +130,7 @@ The charts above use the [General Social Survey](https://gss.norc.org) (NORC at 
 speed dating experiment.
 
 The repo includes one survey file: How Couples Meet and Stay Together (Rosenfeld, Thomas and Hausen, 2023), under the
-[Open Data Commons Attribution License](https://opendatacommons.org/licenses/by/1-0/). Its terms are in [data/README.md](data/README.md#terms).
+[Open Data Commons Attribution License](https://opendatacommons.org/licenses/by/1-0/). Its terms are in [data/README.md](data/README.md#terms-1).
 
 ## License
 
