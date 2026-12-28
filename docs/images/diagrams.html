@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!-- Source of how-it-works-*.png and reviewer-*.png. Open with #dark for the dark versions, and photograph #flow and #reviewer. -->
+<html lang="en"><head><meta charset="utf-8"><title>README diagrams</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700&family=Figtree:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1d1216);--pink:light-dark(#ffc9d3,#4a1f2c);--ink:light-dark(#24141a,#fbeef1);--soft:light-dark(#66505a,#cbb2ba);--card:light-dark(#fff,#2a191f);--line:light-dark(#24141a,#e9cfd6);--rule:light-dark(#ecd9de,#4d343c);
+--son:#1d63c4;--qw:#ffcb3d;--code:light-dark(#24141a,#fbeef1);--oncode:light-dark(#fff,#24141a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+section,header{padding:clamp(32px,5vw,64px) max(5vw,16px)}
+section>*,header>*{max-width:1000px;margin-inline:auto}
+.pink{background:var(--pink)}
+h1,h2,h3{font-family:Gabarito,system-ui,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,6vw,52px)}h2{font-size:clamp(27px,4vw,36px);margin-bottom:8px}h3{font-size:20px}
+p{margin:0}.lead{margin-top:10px;margin-bottom:26px;max-width:62ch}
+header{padding-bottom:0}
+.who{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.s,.q,.c{border-radius:10px;padding:9px 13px}
+.s{background:var(--son);color:#fff}.q{background:var(--qw);color:#24141a}.c{background:var(--code);color:var(--oncode)}
+.who span{font-size:15px}
+.flow{display:grid;justify-items:center}
+.step{width:min(100%,540px);padding:15px 18px}
+.step h3+p{margin-top:3px}
+.step small,.lane small{font-size:13px;opacity:.85}
+.ask{background:var(--card);border:2px solid var(--line);border-radius:26px;padding:12px 24px;font:700 20px/1.2 Gabarito,system-ui,sans-serif;text-align:center}
+.v{width:2px;height:26px;background:var(--line);position:relative}
+.v::after{content:"";position:absolute;left:-5px;bottom:0;border:6px solid transparent;border-top:9px solid var(--line);border-bottom:0}
+.fan{width:66.667%;height:20px;border:2px solid var(--line);border-bottom:0;position:relative}
+.fan.up{border:2px solid var(--line);border-top:0}
+.lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;width:100%}
+.lane{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:7px}
+.lane h3{margin-bottom:4px}.lane p{font-size:15px;line-height:1.35}.lane small{margin-top:auto;color:var(--soft);padding-top:4px}
+.rev{width:min(100%,540px);display:grid;gap:8px}
+.back{border:2px dashed var(--line);border-radius:10px;padding:10px 14px;font-size:15px}
+.fix{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.25fr) minmax(0,1.25fr);gap:18px;padding:18px 0;border-top:1px solid var(--rule);align-items:start}
+.fix:last-of-type{border-bottom:1px solid var(--rule)}
+.fix p{font-size:15px;color:var(--soft)}
+.ex{border-radius:10px;padding:11px 14px;line-height:1.35}
+.was{background:var(--pink)}.now{border:2px solid var(--line);padding:9px 12px}
+.ex b{display:block;font-size:13px;font-weight:600;margin-bottom:2px}
+.note{font-size:14px;color:var(--soft);margin-top:14px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}
+.big{font:700 clamp(28px,4.4vw,44px)/1 Gabarito,system-ui,sans-serif;margin:14px 0 8px}
+.bar{display:flex;height:26px;border-radius:6px;overflow:hidden;background:var(--card);border:2px solid var(--line)}
+.bar i{background:var(--son)}
+.dots{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0 10px}
+.dots i{width:28px;height:28px;border-radius:50%;background:var(--son);border:2px solid var(--son)}
+.dots .d{background:var(--qw);border-color:var(--ink)}.dots .x{background:none;border-color:var(--ink)}
+.weak{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 36px;margin-top:22px}
+.weak p{margin-top:4px}
+
+body{width:900px}#flow,#reviewer{padding:32px 40px}#flow .who{margin:0 0 26px;justify-content:center}#reviewer .fix:first-child{border-top:0;padding-top:0}#reviewer .fix:last-child{border-bottom:0;padding-bottom:0}
+</style></head><body>
+<section id="flow" class="pink"><div class="who"><span class="s">Claude Sonnet: plans, writes, reviews</span><span class="q">Qwen, running locally: reads and sorts</span><span class="c">Code: counts, draws, checks</span></div><div class="flow">
+<div class="ask">How important are looks in relationships?</div><div class="v"></div>
+<div class="step c"><h3>Is it allowed?</h3><p>Only sex and under-18s together is blocked.</p><small>rules.py</small></div><div class="v"></div>
+<div class="step s"><h3>Plan the search</h3><p>Picks search words, plus 2 to 5 opposing views people might hold.</p><small>answer.py</small></div><div class="v" style="height:18px"></div>
+<div class="fan"></div>
+<div class="lanes">
+<div class="lane"><h3>Datasets</h3><p class="q">Write search words</p><p class="s">Pick what to plot from the saved datasets</p><p class="c">Draw it from the raw rows</p><p class="q">No answer? Find a new open dataset and save it</p><small>datacharts.py, plots.py, scout.py</small></div>
+<div class="lane"><h3>Studies</h3><p class="c">Search papers, then the web</p><p class="q">Read them and pull out numbers</p><p class="c">Check each number is in the sentence it came from</p><p class="s">Design the charts</p><small>research.py, charts.py</small></div>
+<div class="lane"><h3>Posts</h3><p class="c">Search 561,830 Reddit, YouTube and Bluesky posts</p><p class="q">Sort each post into a view, twice</p><p class="c">Count it only if both sorts agree</p><small>views.py</small></div>
+</div>
+<div class="fan up"></div><div class="v"></div>
+<div class="step s"><h3>Write the page</h3><p>Keeps up to 6 charts. Writes the headline, what people say, and the gap between the two.</p><small>answer.py</small></div><div class="v"></div>
+<div class="step c"><h3>Check the numbers</h3><p>Each number must come from the charts or post counts. One retry, then code writes the line itself.</p><small>answer.py</small></div><div class="v"></div>
+<div class="rev"><div class="step s"><h3>Review it like a skeptical reader</h3><p>Looks at every chart, sentence and quote, and copies words from the page as proof.</p><small>review.py</small></div>
+<div class="step c"><p>Code checks the proof, then drops or fixes what’s wrong.</p></div>
+<div class="back">If needed, it goes back <b>once</b>: one new search, one rewrite. Never a second round.</div></div><div class="v"></div>
+<div class="ask">Your page, saved for next time</div>
+</div></section>
+<section id="reviewer"><div class="fix"><div><h3>Chart is off topic</h3><p>It gets dropped.</p></div><div class="ex was"><b>Asked: What age do people lose their virginity?</b>Chart: “Relationship survey respondents’ middle age is 48”</div><div class="ex now"><b>After</b>Chart removed. It shows how old they are now.</div></div><div class="fix"><div><h3>Title is wrong</h3><p>It gets a new title.</p></div><div class="ex was"><b>Before</b>“Higher self-rated looks, more yes votes”</div><div class="ex now"><b>After</b>“People rated better looking get more yeses.” Their dates did the rating.</div></div><div class="fix"><div><h3>Words go too far</h3><p>The writer tries again, told why.</p></div><div class="ex was"><b>Before</b>“Women only want tall men”</div><div class="ex now"><b>After</b>“Women in this survey preferred taller men”</div></div><div class="fix"><div><h3>Quote is in the wrong view</h3><p>It comes out, and the count drops by one.</p></div><div class="ex was"><b>Under “height doesn’t matter”, 8 posts</b>“I couldn’t date someone shorter than me”</div><div class="ex now"><b>After</b>“Height doesn’t matter”, 7 posts</div></div><div class="fix"><div><h3>No chart answers it</h3><p>One worker searches again with new words.</p></div><div class="ex was"><b>Before</b>Only charts about people’s current age</div><div class="ex now"><b>After</b>New search: “age at first sex”</div></div></section>
+<script>document.documentElement.dataset.theme=location.hash=="#dark"?"dark":"light"</script>
+</body></html>
