@@ -24,7 +24,7 @@ from relationship_explorer.extraction import Call, Prompt, cost
 from relationship_explorer.library import Card, Library, clean, slug
 from relationship_explorer.research import reader
 from relationship_explorer.sources import USER_AGENT, _plain
-from relationship_explorer.views import is_sexual, mentions_minor
+from relationship_explorer.views import about_minors, is_sexual
 
 OWID, ZENODO, BOREALIS = "https://ourworldindata.org", "https://zenodo.org/api/records", "https://borealisdata.ca/api"
 OSF = "https://api.osf.io/v2/nodes/"  # allows about 100 requests an hour, so a project is only opened once picked
@@ -406,7 +406,7 @@ def scout(question: str, library: Library, archives: Archives | None = None, sea
           describe: Model | None = None) -> tuple[Scouted, float]:
     """Find up to 2 open datasets for a question and save them. It never raises: what went wrong is in the note."""
     sexual, spent = is_sexual(question), 0.0
-    if sexual and mentions_minor(question):
+    if sexual and about_minors(question):
         return Scouted(note="Questions about minors and sex aren't answered."), spent
     archives = archives or Archives()
 
@@ -423,7 +423,7 @@ def scout(question: str, library: Library, archives: Archives | None = None, sea
     words = ask(search, SEARCH_PROMPT, Searches, f"Question: {question}")
     if not words or not words.searches:
         return Scouted(note="The scout couldn't think of a search."), spent
-    found = [c for c in archives.search(words.searches) if not (sexual and mentions_minor(f"{c.title} {c.about}"))][:45]
+    found = [c for c in archives.search(words.searches) if not (sexual and about_minors(f"{c.title} {c.about}"))][:45]
     down = f" Not everything answered: {', '.join(archives.failed)}." if archives.failed else ""
     if not found:
         return Scouted(note=f"No open dataset came up for: {', '.join(words.searches)}.{down}"), spent

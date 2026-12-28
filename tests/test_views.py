@@ -13,6 +13,7 @@ from relationship_explorer.views import (
     Second,
     SortedPost,
     Sorting,
+    about_minors,
     find_passages,
     is_sexual,
     mentions_minor,
@@ -97,6 +98,24 @@ def test_mentions_of_anyone_under_18(text):
                                   "a minor problem", "15 minutes", "20yo"])
 def test_adults_and_other_numbers_are_not_minors(text):
     assert not mentions_minor(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Do couples with kids have less sex?", "Do parents have less sex than people without children?", "Do single moms with two kids have casual sex?",
+    "How long after having kids does your sex life recover?", "Does wanting kids change how often couples have sex?", "sex after having a child",
+    "Do people with a high school degree have more sex?", "Number of children they have had", "Does the number of children affect sex?",
+    "How many biologically related children do you have?", "Age when their first child was born", "Ideal number of kids for a family",
+    "Household members 6 thru 12 yrs old"])
+def test_being_a_parent_is_not_about_minors(text):
+    assert mentions_minor(text) and not about_minors(text)
+
+
+@pytest.mark.parametrize("text", [
+    "How often do teenagers have sex?", "Do 15 year olds have sex?", "Do people have sex in high school?", "sex with children", "men having sex with kids",
+    "How many children have sex?", "How many kids watch porn?", "the number of children having sex", "the number of kids who have sex",
+    "Do couples with kids aged 14 let them have sex?", "Do people with kids who have sex worry?", "underage sex"])
+def test_a_question_about_the_minors_themselves_still_is(text):
+    assert about_minors(text)
 
 
 def test_only_sexual_questions_drop_posts_that_mention_a_minor(con):

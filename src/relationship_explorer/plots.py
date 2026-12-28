@@ -22,7 +22,7 @@ from relationship_explorer.charts import Chart, _finish
 from relationship_explorer.extraction import Call, Prompt, cost
 from relationship_explorer.library import MIN_PEOPLE, Card, Column, Library
 from relationship_explorer.research import numbers_in, reader
-from relationship_explorer.views import is_sexual, mentions_minor
+from relationship_explorer.views import about_minors, is_sexual
 
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#8a8a8a"]
 MAX_PLOTS, MAX_GROUPS, MAX_LINES, MAX_DOTS = 5, 6, 8, 1200
@@ -232,7 +232,7 @@ def _measure(plot: Plot, card: Card, frame: pd.DataFrame, name: str) -> pd.Serie
 def _is_age(column: Column) -> bool:
     return column.kind == "number" and bool(re.fullmatch(
         r"(?:respondent.?s? )?(?:current )?age(?: of (?:the )?respondent)?(?: \(?in years\)?)?(?: at (?:the )?survey)?",
-        column.label.strip(), re.IGNORECASE))
+        column.label.strip(" :"), re.IGNORECASE))
 
 
 def _tidy(plot: Plot, card: Card) -> Plot:
@@ -275,7 +275,7 @@ def rows_for(plot: Plot, card: Card, library: Library, sexual: bool) -> pd.DataF
     names = [n for n in (plot.x, *plot.y, plot.by, *(o.column for o in plot.only)) if n]
     names += [c.name for c in card.columns[:2]] if _published(card) else []
     columns = [_column(card, n) for n in names]
-    if sexual and any(mentions_minor(c.label) for c in columns):
+    if sexual and any(about_minors(c.label) for c in columns):
         raise ValueError("a chart about sex can't be about anyone under 18")
     ages = [c.name for c in card.columns if _is_age(c)] if sexual else []
     frame = library.load(card, [*names, *ages, *([card.weight] if card.weight else [])])
@@ -868,7 +868,7 @@ def data_charts(question: str, library: Library, only: list[str] | None = None, 
     A plot that can't be drawn goes back once with the reason, then is left out. A model that's down gives no charts.
     """
     sexual = is_sexual(question)
-    if sexual and mentions_minor(question):
+    if sexual and about_minors(question):
         return [], False, 0.0
     spent = 0.0
 

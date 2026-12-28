@@ -72,6 +72,7 @@ Numbers from different studies can share a chart when they measure the same thin
 5. Code drops any whose words aren't in the post, then counts posts. The model never counts.
 
 For sexual questions, posts that mention anyone under 18 are dropped before a model sees them, and questions about minors are refused.
+A question about adults who have children isn't one of those (Dec 29).
 
 ### The chart skill
 

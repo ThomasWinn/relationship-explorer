@@ -53,9 +53,12 @@ Also grouped bars, and countries ranked by their latest number.
 
 **Still weak**
 
-- Some titles are clumsy or wrong ("Higher self-rated looks" for looks rated by dates). Code catches wrong numbers and
-  directions, not wrong words. Try Sonnet on titles first (paid, so ask), then the stronger checker.
+- Some of Qwen's titles are clumsy or wrong ("Higher self-rated looks" for looks rated by dates). Sonnet 5.6 was tried on Dec 29: 19 saved
+  title requests for $0.08, with clearly better titles by eye, though not perfect. Letting it pick the charts too cost $0.04 to $0.06 a question.
+  On "What age do people lose their virginity?", Qwen charted how old survey takers are and called it answered. With Sonnet picking, the
+  scout went out and found a study of it. One run each, so a sign and not a score.
 - "Do couples have sex less the longer they're together?" gets one good chart. Qwen can't fix its other two when they come back.
 - Many OSF projects hold no readable file at the top or one folder down.
-- "Do couples with kids have less sex?" is refused, because "kids" and sex together count as a question about minors. Decide in part 5.
+- Fixed Dec 29: "Do couples with kids have less sex?" was refused, because "kids" and sex together counted as a question about minors.
+  Parents, wanting kids and "high school degree" no longer count. Posts keep the stricter word check, so a question about parents and sex finds few.
 - No survival curves: the couples survey only has relationships that lasted to 2017 or were someone's last, so a curve would mislead.

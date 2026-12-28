@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from relationship_explorer.extraction import Call
-from relationship_explorer.library import Card, Library, clean
+from relationship_explorer.library import Card, Column, Library, clean
 from relationship_explorer.plots import (
     Drawn,
     Only,
@@ -15,6 +15,7 @@ from relationship_explorer.plots import (
     Titles,
     Verdict,
     Words,
+    _is_age,
     _spread,
     data_charts,
     plot_it,
@@ -329,3 +330,14 @@ def test_nothing_to_draw_is_not_an_answer(library, reply):
 def test_a_question_about_minors_and_sex_gets_nothing(library):
     pick = Scripted()
     assert data_charts("How often do 15 year olds have sex?", library, words=Scripted(Words(labels=["affairs"])), pick=pick)[0] == [] and pick.sent == []
+
+
+def test_a_question_about_parents_is_answered(library):
+    words = Scripted(Words(labels=["affairs"]))
+    data_charts("Do couples with kids have less sex?", library, words=words, pick=Scripted(None), title=Scripted(), check=Scripted())
+    assert len(words.sent) == 1
+
+
+@pytest.mark.parametrize("label, age", [("Age:", True), ("Age in years", True), ("Age at first sex", False), ("Partner's age", False)])
+def test_which_columns_are_the_persons_own_age(label, age):
+    assert _is_age(Column(name="a", label=label, kind="number", people=9)) is age

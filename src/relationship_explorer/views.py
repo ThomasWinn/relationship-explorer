@@ -109,6 +109,15 @@ _MINOR = re.compile("|".join([
     r"(?=\s*(?:[.,;!?)]|and\b|when\b|at the time|$))"),
     r"\bteen(?:s|ager?s?|aged)?\b|\bpre-?teens?\b|\bunder-?age\b|\bminors\b|\ba minor(?=\s*(?:[.,;!?)]|$))",
     r"\b(?:high|middle|elementary|grade) ?school\w*|\bkids?\b|\bchild(?:ren|hood)?\b|\btoddlers?\b"]), re.IGNORECASE)
+_CHILD = r"(?:kids?|child(?:ren)?|toddlers?)\b"
+_KIDS = rf"{_CHILD}(?! (?:who|that|have|has|had|are|were|aged?|watch\w*|\w+ing)\b)"
+_PARENTS = re.compile("|".join([  # adults who have, or want, children
+    (r"\b(?:couples|parents|people|women|men|moms|dads|mothers|fathers|wives|husbands|marriages|families|those|someone) with(?:out)? "
+     rf"(?:\w+ )?{_CHILD}(?! (?:who|that|aged?)\b)"),
+    rf"\b(?:have|having|had|want|wants|wanting|raising) (?:(?:a|an|any|no|more|another|their|your|first|two|three|young|small) ){{0,2}}{_KIDS}",
+    rf"\bnumber of (?:\w+ )?{_KIDS}", rf"\bhow many (?:\w+ ){{0,2}}{_KIDS}(?= do(?:es)? (?:you|they|the respondent)\b)",
+    r"\bhousehold members (?:less than )?\d+(?: thru \d+)? yrs old\b",
+    r"\b(?:first|1st|last) child (?:was |is )?born\b", r"\bhigh[ -]school (?:degree|diploma|education|graduates?)\b"]), re.IGNORECASE)
 _FIRST_PERSON = re.compile(r"\b(?:i|i['’]\w+|my|me|mine)\b", re.IGNORECASE)
 
 _OPINION = re.compile(r"\b(?:prefer\w*|like[sd]?|love[sd]?|hate[sd]?|want\w*|wish\w*|care[sd]?|matter\w*|mind|bother\w*|"
@@ -133,6 +142,12 @@ def is_sexual(*texts: str) -> bool:
 def mentions_minor(text: str) -> bool:
     """Whether a text mentions anyone under 18. It would rather drop an adult's post than keep a child's."""
     return bool(_MINOR.search(text))
+
+
+def about_minors(text: str) -> bool:
+    """Whether a question or a label is about people under 18, and not about adults who have children. Posts get
+    the stricter mentions_minor."""
+    return mentions_minor(_PARENTS.sub(" ", text))
 
 
 def _pattern(words: list[str]) -> str:
@@ -210,8 +225,9 @@ def sort_posts(con: duckdb.DuckDBPyConnection, question: str, words: list[list[s
         raise ValueError("views must be 2 to 5")
     asked = [question, *views, *(w for group in words for w in group)]
     sexual = is_sexual(*asked)
-    if sexual and any(map(mentions_minor, asked)):
-        raise ValueError("posts can't be sorted for a sexual question that mentions anyone under 18")
+    looked_for = [] if mentions_minor(question) else [w for group in words for w in group]  # "kids" is fine to look for when asking about parents
+    if sexual and any(map(about_minors, [question, *views, *looked_for])):
+        raise ValueError("posts can't be sorted for a sexual question about anyone under 18")
 
     passages, matched = find_passages(con, words, sexual, views)
     costs = []
